@@ -57,7 +57,7 @@ class PencarianBasecampPage extends StatelessWidget {
                           fit: BoxFit.cover,
                         )
                       : Image.network(
-                          "${ApiConfig.baseUrl}/storage/$fotoGunung",
+                          "${ApiConfig.storageUrl}/storage/$fotoGunung",
                           fit: BoxFit.cover,
                           errorBuilder: (context, error, stackTrace) {
                             return Image.asset(

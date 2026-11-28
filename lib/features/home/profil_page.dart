@@ -2,13 +2,10 @@ import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import '../profil/edit_profile_page.dart';
 import '../profil/ubah_kata_sandi_page.dart';
-import '../profil/riwayat_pendakian_page.dart';
 import '../profil/tentang_aplikasi_page.dart';
 import '../profil/kebijakan_privasi_page.dart';
-import '../profil/syarat_ketentuan_page.dart';
 import '../profil/tema_page.dart';
 import '../../api_config.dart';
-import 'syarat_ketentuan_admin_page.dart'; 
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});

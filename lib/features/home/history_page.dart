@@ -8,6 +8,7 @@ import 'package:dio/dio.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:open_file/open_file.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:url_launcher/url_launcher.dart';
 import '../tracking/tracking_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -134,6 +135,11 @@ class _HistoryPageState extends State<HistoryPage> {
               'status': item['status'],
               'type': item['request_type'],
               'basecamp': item['basecamp_id'] ?? '-',
+              'notes': item['notes'],
+              'reason': item['reason'],
+              'documents': item['documents'] ?? [],
+              'created_at': item['created_at'],
+              'updated_at': item['updated_at'],
             };
           }).toList();
 
@@ -402,7 +408,7 @@ class _HistoryPageState extends State<HistoryPage> {
                               bookingId: (booking['id'] as num).toInt(),
                               bookingLabel:
                                   booking['order_id']?.toString() ??
-                                      '#${booking['id']}',
+                                  '#${booking['id']}',
                               basecampLabel: booking['basecamp']?.toString(),
                             ),
                           ),
@@ -592,13 +598,430 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  String _notesValue(String? notes, String key) {
+    if (notes == null || notes.isEmpty) return '';
+    final prefix = "$key:";
+    final buffer = StringBuffer();
+    var found = false;
+
+    for (final line in notes.split('\n')) {
+      if (line.startsWith(prefix)) {
+        found = true;
+        buffer.write(line.substring(prefix.length).trim());
+        continue;
+      }
+      if (found) {
+        if (RegExp(r'^(Nama Gunung|Lokasi|Deskripsi):').hasMatch(line)) {
+          break;
+        }
+        if (line.trim().isNotEmpty) {
+          buffer.write(buffer.isEmpty ? line.trim() : "\n${line.trim()}");
+        }
+      }
+    }
+    return buffer.toString().trim();
+  }
+
+  Widget _pengajuanInfoLine(String label, String value, bool isDark) {
+    return Text(
+      "$label: ${value.isNotEmpty ? value : '-'}",
+      maxLines: 1,
+      overflow: TextOverflow.ellipsis,
+      style: TextStyle(
+        fontSize: 11,
+        color: isDark ? Colors.grey[400] : Colors.grey[600],
+      ),
+    );
+  }
+
+  Future<void> _openDocument(String? path) async {
+    if (path == null || path.isEmpty) return;
+    final uri = Uri.parse("${ApiConfig.storageUrl}/storage/$path");
+    try {
+      final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
+      if (!opened && mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text("Tidak bisa membuka dokumen.")),
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(
+        context,
+      ).showSnackBar(SnackBar(content: Text("Gagal membuka dokumen: $e")));
+    }
+  }
+
+  void _tampilkanDetailPengajuan(Map<String, dynamic> request, bool isDark) {
+    final notes = request['notes']?.toString();
+    final namaGunung = _notesValue(notes, 'Nama Gunung');
+    final lokasi = _notesValue(notes, 'Lokasi');
+    final deskripsi = _notesValue(notes, 'Deskripsi');
+    final status = request['status']?.toString() ?? 'pending';
+    final reason = request['reason']?.toString() ?? '';
+    final documents = request['documents'] is List
+        ? request['documents'] as List
+        : const [];
+
+    final isPending = status == 'pending';
+    final isRejected = status == 'rejected';
+    final isApproved = status == 'approved';
+
+    showModalBottomSheet(
+      context: context,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (context) {
+        return Container(
+          margin: const EdgeInsets.all(16),
+          padding: const EdgeInsets.all(20),
+          constraints: BoxConstraints(
+            maxHeight: MediaQuery.of(context).size.height * 0.85,
+          ),
+          decoration: BoxDecoration(
+            color: Theme.of(context).cardColor,
+            borderRadius: BorderRadius.circular(20),
+          ),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Center(
+                  child: Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: Colors.grey[400],
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 18),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        "Detail Pengajuan Admin",
+                        style: TextStyle(
+                          fontSize: 16,
+                          fontWeight: FontWeight.bold,
+                          color: isDark
+                              ? Colors.white
+                              : const Color(0xFF2F4B7C),
+                        ),
+                      ),
+                    ),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 5,
+                      ),
+                      decoration: BoxDecoration(
+                        color: _getStatusColor(status).withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(8),
+                      ),
+                      child: Text(
+                        status.toUpperCase(),
+                        style: TextStyle(
+                          color: _getStatusColor(status),
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                _detailRow(
+                  "Nama Gunung",
+                  namaGunung.isNotEmpty ? namaGunung : "-",
+                  isDark,
+                ),
+                _detailRow("Lokasi", lokasi.isNotEmpty ? lokasi : "-", isDark),
+                _detailRow(
+                  "Tanggal Pengajuan",
+                  "${request['created_at'] ?? request['date'] ?? '-'}",
+                  isDark,
+                ),
+                if (deskripsi.isNotEmpty) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    "Deskripsi",
+                    style: TextStyle(
+                      fontSize: 11,
+                      color: isDark ? Colors.grey[500] : Colors.grey[500],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    deskripsi,
+                    style: TextStyle(
+                      fontSize: 13,
+                      height: 1.4,
+                      color: isDark ? Colors.grey[300] : Colors.grey[800],
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Text(
+                  "Status Pengajuan",
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                  ),
+                ),
+                const SizedBox(height: 10),
+                _timelineStep(
+                  title: "Pengajuan dikirim",
+                  subtitle: "Dokumen dan data gunung diterima sistem",
+                  color: Colors.green,
+                  done: true,
+                  isDark: isDark,
+                ),
+                _timelineStep(
+                  title: "Verifikasi Super Admin",
+                  subtitle: isPending
+                      ? "Sedang menunggu keputusan"
+                      : "Sudah diproses",
+                  color: isPending ? Colors.orange : Colors.green,
+                  done: !isPending,
+                  isDark: isDark,
+                ),
+                _timelineStep(
+                  title: isRejected
+                      ? "Pengajuan ditolak"
+                      : isApproved
+                      ? "Pengajuan disetujui"
+                      : "Hasil verifikasi",
+                  subtitle: isPending
+                      ? "Belum ada keputusan"
+                      : isRejected
+                      ? (reason.isNotEmpty ? reason : "Tanpa alasan")
+                      : "Selamat, kamu sekarang Admin Gunung",
+                  color: isRejected
+                      ? Colors.red
+                      : isApproved
+                      ? Colors.green
+                      : Colors.grey,
+                  done: isRejected || isApproved,
+                  isLast: true,
+                  isDark: isDark,
+                ),
+                if (isRejected && reason.isNotEmpty) ...[
+                  const SizedBox(height: 12),
+                  Container(
+                    width: double.infinity,
+                    padding: const EdgeInsets.all(12),
+                    decoration: BoxDecoration(
+                      color: Colors.red.withOpacity(0.08),
+                      borderRadius: BorderRadius.circular(10),
+                      border: Border.all(color: Colors.red.withOpacity(0.3)),
+                    ),
+                    child: Text(
+                      "Alasan penolakan: $reason",
+                      style: const TextStyle(fontSize: 12, color: Colors.red),
+                    ),
+                  ),
+                ],
+                const SizedBox(height: 18),
+                Text(
+                  "Dokumen (${documents.length})",
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.bold,
+                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                  ),
+                ),
+                const SizedBox(height: 6),
+                if (documents.isEmpty)
+                  Text(
+                    "Tidak ada dokumen.",
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                  )
+                else
+                  ...documents.map((doc) {
+                    final name = doc is Map
+                        ? (doc['document_name']?.toString() ?? 'Dokumen')
+                        : 'Dokumen';
+                    final path = doc is Map
+                        ? doc['document_path']?.toString()
+                        : null;
+                    return ListTile(
+                      contentPadding: EdgeInsets.zero,
+                      dense: true,
+                      leading: const Icon(
+                        Icons.insert_drive_file_outlined,
+                        size: 20,
+                        color: Color(0xFF2F4B7C),
+                      ),
+                      title: Text(
+                        name,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(fontSize: 13),
+                      ),
+                      trailing: const Icon(Icons.open_in_new, size: 16),
+                      onTap: () => _openDocument(path),
+                    );
+                  }),
+                const SizedBox(height: 10),
+                if (isPending)
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () {
+                        Navigator.pop(context);
+                        cancelAdminRequest(request['id']);
+                      },
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: Colors.red,
+                        side: const BorderSide(color: Colors.red),
+                        padding: const EdgeInsets.symmetric(vertical: 12),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      icon: const Icon(Icons.cancel_outlined, size: 18),
+                      label: const Text(
+                        "Batalkan Pengajuan",
+                        style: TextStyle(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                  ),
+                const SizedBox(height: 10),
+                SizedBox(
+                  width: double.infinity,
+                  child: ElevatedButton(
+                    onPressed: () => Navigator.pop(context),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: const Color(0xFF2F4B7C),
+                      padding: const EdgeInsets.symmetric(vertical: 13),
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: const Text(
+                      "Tutup",
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+
+  Widget _detailRow(String label, String value, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 130,
+            child: Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                color: isDark ? Colors.grey[500] : Colors.grey[500],
+              ),
+            ),
+          ),
+          Expanded(
+            child: Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w500,
+                color: isDark ? Colors.grey[200] : Colors.grey[900],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _timelineStep({
+    required String title,
+    required String subtitle,
+    required Color color,
+    required bool done,
+    required bool isDark,
+    bool isLast = false,
+  }) {
+    return IntrinsicHeight(
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Column(
+            children: [
+              Icon(
+                done ? Icons.check_circle : Icons.radio_button_unchecked,
+                size: 18,
+                color: done ? color : Colors.grey,
+              ),
+              if (!isLast)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 2),
+                    color: done ? color.withOpacity(0.4) : Colors.grey[300],
+                  ),
+                ),
+            ],
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.only(bottom: 14),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: isDark ? Colors.white : Colors.grey[900],
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(
+                      fontSize: 11,
+                      height: 1.3,
+                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
   Future<void> downloadTicketPdf(int bookingId) async {
     try {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
 
       // 1. Gunakan Temporary Directory agar PDF Viewer bisa membaca filenya
-      final dir = await getTemporaryDirectory(); 
+      final dir = await getTemporaryDirectory();
       final filePath = "${dir.path}/ticket_$bookingId.pdf";
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -619,24 +1042,29 @@ class _HistoryPageState extends State<HistoryPage> {
       );
 
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Tiket berhasil didownload, membuka file...")),
+        const SnackBar(
+          content: Text("Tiket berhasil didownload, membuka file..."),
+        ),
       );
 
       // 3. Eksekusi OpenFile dan tangkap responnya
       final result = await OpenFile.open(filePath);
-      
+
       if (result.type != ResultType.done) {
         debugPrint("Gagal membuka file: ${result.message}");
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Tidak ada aplikasi PDF Viewer di HP ini")),
+          const SnackBar(
+            content: Text("Tidak ada aplikasi PDF Viewer di HP ini"),
+          ),
         );
       }
-      
     } catch (e) {
       debugPrint("DOWNLOAD ERROR: $e");
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Gagal download tiket. Pastikan tiket sudah diverifikasi!"),
+          content: Text(
+            "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
+          ),
           backgroundColor: Colors.red,
         ),
       );
@@ -881,7 +1309,9 @@ class _HistoryPageState extends State<HistoryPage> {
             ),
             const SizedBox(height: 10),
             Text(
-              "Belum ada riwayat transaksi.",
+              isPemesananTab
+                  ? "Belum ada riwayat transaksi."
+                  : "Belum ada pengajuan admin gunung.",
               style: TextStyle(
                 color: isDark ? Colors.grey[400] : Colors.grey[600],
                 fontSize: 13,
@@ -935,9 +1365,31 @@ class _HistoryPageState extends State<HistoryPage> {
                 children: [
                   const SizedBox(height: 6),
                   Text(
-                    "Order ID: #${currentBooking['id']}",
+                    isPemesananTab
+                        ? "Order ID: #${currentBooking['id']}"
+                        : "Pengajuan #${currentBooking['id']}",
                     style: TextStyle(fontSize: 11, color: Colors.grey[500]),
                   ),
+                  if (!isPemesananTab) ...[
+                    const SizedBox(height: 4),
+                    _pengajuanInfoLine(
+                      "Nama Gunung",
+                      _notesValue(
+                        currentBooking['notes']?.toString(),
+                        'Nama Gunung',
+                      ),
+                      isDark,
+                    ),
+                    const SizedBox(height: 2),
+                    _pengajuanInfoLine(
+                      "Lokasi",
+                      _notesValue(
+                        currentBooking['notes']?.toString(),
+                        'Lokasi',
+                      ),
+                      isDark,
+                    ),
+                  ],
                   const SizedBox(height: 2),
                   Row(
                     children: [
@@ -1018,6 +1470,24 @@ class _HistoryPageState extends State<HistoryPage> {
                           ),
                         ),
                       ],
+                    ),
+                  if (!isPemesananTab)
+                    TextButton.icon(
+                      onPressed: () =>
+                          _tampilkanDetailPengajuan(currentBooking, isDark),
+                      icon: const Icon(
+                        Icons.receipt_long_rounded,
+                        size: 14,
+                        color: Color(0xFF2F4B7C),
+                      ),
+                      label: const Text(
+                        "Lihat Detail Pengajuan",
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2F4B7C),
+                        ),
+                      ),
                     ),
                 ],
               ),

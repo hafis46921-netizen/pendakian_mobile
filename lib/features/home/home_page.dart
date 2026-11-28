@@ -5,6 +5,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../ticket/pencarian_basecamp_page.dart';
 import 'daftar_gunung_page.dart';
 import '../../api_config.dart';
+import '../../services/recommendation_service.dart';
 import 'dart:async';
 
 class HomePage extends StatefulWidget {
@@ -34,6 +35,11 @@ class _HomePageState extends State<HomePage> {
   List<dynamic> semuaGunungData = [];
   List<dynamic> rekomendasiSaran = [];
   String queryPencarian = "";
+
+  // --- DATA REKOMENDASI AI ---
+  List<dynamic> rekomendasiData = [];
+  Map<String, dynamic> _rekomendasiMap = {};
+  bool _isRekomendasiLoading = false;
 
   final List<String> bannerImages = [
     "assets/images/puncak_ciremai.jpg",
@@ -91,11 +97,63 @@ class _HomePageState extends State<HomePage> {
         name = prefs.getString('name') ?? "Pendaki";
         email = prefs.getString('email') ?? "pendaki@email.com";
       });
+      _fetchRekomendasi();
     } else {
       setState(() {
         isLoggedIn = false;
       });
     }
+  }
+
+  Future<void> _fetchRekomendasi({bool refresh = false}) async {
+    if (!isLoggedIn) return;
+
+    setState(() => _isRekomendasiLoading = true);
+
+    final list = await RecommendationService.getRecommendations(
+      refresh: refresh,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      rekomendasiData = list;
+      _rekomendasiMap = {
+        for (final item in list)
+          if (item is Map && item['id'] != null) item['id'].toString(): item,
+      };
+      _isRekomendasiLoading = false;
+    });
+  }
+
+  dynamic _recFor(dynamic gunung) {
+    final id = gunung is Map ? gunung['id']?.toString() : null;
+    if (id == null) return null;
+    return _rekomendasiMap[id];
+  }
+
+  void _openGunungWithEvent(dynamic gunung, String sourcePage) {
+    final rec = _recFor(gunung);
+    if (rec != null) {
+      RecommendationService.logEvent(
+        eventType: 'click',
+        targetType: 'mountain',
+        targetId: gunung['id'] is int
+            ? gunung['id']
+            : int.tryParse(gunung['id']?.toString() ?? ''),
+        metadata: {
+          'source_page': sourcePage,
+          if (rec is Map) 'score': rec['score'],
+        },
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PencarianBasecampPage(gunung: gunung),
+      ),
+    );
   }
 
   String _getFormattedDate() {
@@ -544,6 +602,95 @@ class _HomePageState extends State<HomePage> {
             ),
             const SizedBox(height: 25),
 
+            // 2b. REKOMENDASI UNTUKMU (AI)
+            if (isLoggedIn &&
+                (rekomendasiData.isNotEmpty || _isRekomendasiLoading)) ...[
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Row(
+                            children: [
+                              const Icon(
+                                Icons.auto_awesome,
+                                size: 16,
+                                color: Color(0xFF2F4B7C),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                "Rekomendasi untukmu",
+                                style: TextStyle(
+                                  fontSize: 16,
+                                  fontWeight: FontWeight.bold,
+                                  color: isDark
+                                      ? Colors.white
+                                      : const Color(0xFF2F4B7C),
+                                ),
+                              ),
+                            ],
+                          ),
+                          Text(
+                            "Dipilih berdasarkan profil & riwayat pendakianmu",
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: isDark
+                                  ? Colors.grey[400]
+                                  : Colors.grey[600],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    IconButton(
+                      tooltip: "Perbarui rekomendasi",
+                      onPressed: _isRekomendasiLoading
+                          ? null
+                          : () => _fetchRekomendasi(refresh: true),
+                      icon: _isRekomendasiLoading
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Icon(Icons.refresh_rounded, size: 20),
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 10),
+              if (_isRekomendasiLoading)
+                const SizedBox(
+                  height: 120,
+                  child: Center(child: CircularProgressIndicator()),
+                )
+              else
+                SizedBox(
+                  height: 200,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(horizontal: 20),
+                    itemCount: rekomendasiData.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(width: 12),
+                    itemBuilder: (context, index) {
+                      return _buildRekomendasiCard(
+                        context,
+                        rekomendasiData[index],
+                        isDark,
+                      );
+                    },
+                  ),
+                ),
+              const SizedBox(height: 25),
+            ],
+
             // 3. DAFTAR GUNUNG TEXT HEADER & LIHAT SEMUA (PERBAIKAN: Digabung jadi Row)
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -651,6 +798,179 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
+  Widget _buildFotoGunung(dynamic raw, bool isDark) {
+    if (raw == null || raw.toString().isEmpty || raw.toString() == "null") {
+      return Image.asset("assets/images/puncak_ciremai.jpg", fit: BoxFit.cover);
+    }
+    if (raw.toString().startsWith('assets/')) {
+      return Image.asset(raw.toString(), fit: BoxFit.cover);
+    }
+    return Image.network(
+      "${ApiConfig.storageUrl}/storage/$raw",
+      fit: BoxFit.cover,
+      errorBuilder: (context, e, s) => Container(
+        color: isDark ? Colors.grey[800] : Colors.grey[200],
+        child: Icon(Icons.image, color: Colors.grey[400]),
+      ),
+    );
+  }
+
+  Widget _buildRekomendasiCard(
+    BuildContext context,
+    dynamic item,
+    bool isDark,
+  ) {
+    final score = item['score'];
+    final matchScore = score is num ? (score * 100).round() : null;
+    final reason = item['reason']?.toString();
+    final nama = item['nama'] ?? "Gunung";
+    final lokasi = item['lokasi']?.toString() ?? "";
+
+    return GestureDetector(
+      onTap: () => _openGunungWithEvent(item, 'home'),
+      child: Container(
+        width: 200,
+        decoration: BoxDecoration(
+          color: Theme.of(context).cardColor,
+          borderRadius: BorderRadius.circular(14),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withOpacity(isDark ? 0.25 : 0.05),
+              blurRadius: 10,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Stack(
+              children: [
+                SizedBox(
+                  height: 95,
+                  width: double.infinity,
+                  child: _buildFotoGunung(item['foto_utama'], isDark),
+                ),
+                Positioned(
+                  top: 8,
+                  left: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 7,
+                      vertical: 3,
+                    ),
+                    decoration: BoxDecoration(
+                      color: Colors.white.withOpacity(0.92),
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          Icons.auto_awesome,
+                          size: 10,
+                          color: Color(0xFF2F4B7C),
+                        ),
+                        SizedBox(width: 3),
+                        Text(
+                          "Rekomendasi AI",
+                          style: TextStyle(
+                            fontSize: 8.5,
+                            fontWeight: FontWeight.bold,
+                            color: Color(0xFF2F4B7C),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (matchScore != null)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 6,
+                        vertical: 3,
+                      ),
+                      decoration: BoxDecoration(
+                        color: const Color(0xFFF3E03B),
+                        borderRadius: BorderRadius.circular(6),
+                      ),
+                      child: Text(
+                        "$matchScore%",
+                        style: const TextStyle(
+                          fontSize: 9,
+                          fontWeight: FontWeight.bold,
+                          color: Color(0xFF2F4B7C),
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    nama,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.bold,
+                      color: isDark ? Colors.white : const Color(0xFF1E3A8A),
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Row(
+                    children: [
+                      Icon(
+                        Icons.location_on,
+                        size: 11,
+                        color: Colors.grey[400],
+                      ),
+                      const SizedBox(width: 3),
+                      Expanded(
+                        child: Text(
+                          lokasi.isNotEmpty ? lokasi : "-",
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 10,
+                            color: isDark
+                                ? Colors.grey[400]
+                                : const Color(0xFF666666),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                  if (reason != null && reason.isNotEmpty) ...[
+                    const SizedBox(height: 4),
+                    Text(
+                      reason,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        height: 1.25,
+                        color: isDark ? Colors.grey[400] : Colors.grey[600],
+                      ),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget gunungCardNew(BuildContext context, dynamic data) {
     String nama = data['nama'] ?? "Gunung";
     String lokasi = (data['lokasi']?.toString().trim().isNotEmpty ?? false)
@@ -658,16 +978,10 @@ class _HomePageState extends State<HomePage> {
         : "Lokasi belum tersedia";
     dynamic fotoUtamaRaw = data['foto_utama'];
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final rec = _recFor(data);
 
     return GestureDetector(
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => PencarianBasecampPage(gunung: data),
-          ),
-        );
-      },
+      onTap: () => _openGunungWithEvent(data, 'home-grid'),
       child: Container(
         decoration: BoxDecoration(
           color: Theme.of(context).cardColor,
@@ -685,31 +999,53 @@ class _HomePageState extends State<HomePage> {
           children: [
             Expanded(
               flex: 3,
-              child: ClipRRect(
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(8),
-                ),
-                child: SizedBox(
-                  width: double.infinity,
-                  child:
-                      (fotoUtamaRaw == null ||
-                          fotoUtamaRaw.toString().isEmpty ||
-                          fotoUtamaRaw.toString() == "null")
-                      ? Image.asset(
-                          "assets/images/puncak_ciremai.jpg",
-                          fit: BoxFit.cover,
-                        )
-                      : fotoUtamaRaw.toString().startsWith('assets/')
-                      ? Image.asset(fotoUtamaRaw.toString(), fit: BoxFit.cover)
-                      : Image.network(
-                          "${ApiConfig.storageUrl}/storage/$fotoUtamaRaw",
-                          fit: BoxFit.cover,
-                          errorBuilder: (context, e, s) => Image.asset(
-                            "assets/images/puncak_ciremai.jpg",
-                            fit: BoxFit.cover,
-                          ),
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      top: Radius.circular(8),
+                    ),
+                    child: SizedBox(
+                      width: double.infinity,
+                      child: _buildFotoGunung(fotoUtamaRaw, isDark),
+                    ),
+                  ),
+                  if (rec != null)
+                    Positioned(
+                      top: 4,
+                      left: 4,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 5,
+                          vertical: 2,
                         ),
-                ),
+                        decoration: BoxDecoration(
+                          color: const Color(0xFFF3E03B),
+                          borderRadius: BorderRadius.circular(5),
+                        ),
+                        child: const Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.auto_awesome,
+                              size: 8,
+                              color: Color(0xFF2F4B7C),
+                            ),
+                            SizedBox(width: 2),
+                            Text(
+                              "AI",
+                              style: TextStyle(
+                                fontSize: 7.5,
+                                fontWeight: FontWeight.bold,
+                                color: Color(0xFF2F4B7C),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
               ),
             ),
             Expanded(

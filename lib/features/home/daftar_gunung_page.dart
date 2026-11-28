@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'dart:convert';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../ticket/pencarian_basecamp_page.dart';
 import '../../api_config.dart';
+import '../../services/recommendation_service.dart';
 
 class DaftarGunungPage extends StatefulWidget {
   const DaftarGunungPage({super.key});
@@ -20,11 +22,106 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
   String queryPencarian = "";
   bool isLoading = true;
 
+  bool _isLoggedIn = false;
+  List<dynamic> rekomendasiData = [];
+  Map<String, dynamic> _rekomendasiMap = {};
+  bool _isLoadingRekomendasi = false;
+  bool _isRefreshingRekomendasi = false;
+
   @override
   void initState() {
     super.initState();
-    fetchDaftarGunung();
+    _initPage();
   }
+
+  Future<void> _initPage() async {
+    final prefs = await SharedPreferences.getInstance();
+    final token = prefs.getString('token');
+    final loggedIn = token != null && token.isNotEmpty;
+
+    if (mounted) {
+      setState(() => _isLoggedIn = loggedIn);
+    }
+
+    await fetchDaftarGunung();
+
+    if (loggedIn) {
+      await fetchRekomendasi();
+    }
+  }
+
+  dynamic _recFor(dynamic gunung) {
+    final id = gunung is Map ? gunung['id']?.toString() : null;
+    if (id == null) return null;
+    return _rekomendasiMap[id];
+  }
+
+  double _scoreOf(dynamic gunung) {
+    final rec = _recFor(gunung);
+    final score = rec is Map ? rec['score'] : null;
+    if (score is num) return score.toDouble();
+    return -1;
+  }
+
+  bool _hasRecommendation(dynamic gunung) => _recFor(gunung) != null;
+
+  List<dynamic> _sortByRecommendation(List<dynamic> list) {
+    final sorted = List<dynamic>.from(list);
+    if (_rekomendasiMap.isEmpty) return sorted;
+    sorted.sort((a, b) => _scoreOf(b).compareTo(_scoreOf(a)));
+    return sorted;
+  }
+
+  void _applyFilter(String query) {
+    queryPencarian = query;
+
+    List<dynamic> hasil;
+    if (query.isEmpty) {
+      hasil = List<dynamic>.from(semuaGunungApi);
+    } else {
+      hasil = semuaGunungApi
+          .where(
+            (gunung) => gunung['nama'].toString().toLowerCase().contains(
+              query.toLowerCase(),
+            ),
+          )
+          .toList();
+    }
+
+    gunungTerfilter = _sortByRecommendation(hasil);
+  }
+
+  Future<void> fetchRekomendasi({bool refresh = false}) async {
+    if (!_isLoggedIn) return;
+
+    setState(() {
+      if (refresh) {
+        _isRefreshingRekomendasi = true;
+      } else {
+        _isLoadingRekomendasi = true;
+      }
+    });
+
+    final list = await RecommendationService.getRecommendations(
+      refresh: refresh,
+    );
+
+    if (!mounted) return;
+
+    setState(() {
+      rekomendasiData = list;
+      _rekomendasiMap = {
+        for (final item in list)
+          if (item is Map && item['id'] != null) item['id'].toString(): item,
+      };
+      _isLoadingRekomendasi = false;
+      _isRefreshingRekomendasi = false;
+      _applyFilter(queryPencarian);
+    });
+  }
+
+  int get _visibleRecommendedCount =>
+      semuaGunungApi.where((gunung) => _hasRecommendation(gunung)).length;
 
   @override
   void dispose() {
@@ -53,7 +150,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
 
         setState(() {
           semuaGunungApi = dataHasil;
-          gunungTerfilter = dataHasil;
+          _applyFilter(queryPencarian);
           isLoading = false;
         });
 
@@ -72,24 +169,13 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
 
   void filterGunung(String query) {
     setState(() {
-      queryPencarian = query;
-      List<dynamic> basisData = semuaGunungApi;
+      _applyFilter(query);
 
       if (query.isEmpty) {
-        gunungTerfilter = basisData;
         rekomendasiSaran = []; // Kosongkan jika kolom pencarian kosong
       } else {
-        // Filter untuk list utama
-        gunungTerfilter = basisData
-            .where(
-              (gunung) => gunung['nama'].toString().toLowerCase().contains(
-                query.toLowerCase(),
-              ),
-            )
-            .toList();
-
         // Ambil maksimal 3-4 gunung sebagai "Rekomendasi Cepat" di bawah search bar
-        rekomendasiSaran = basisData
+        rekomendasiSaran = semuaGunungApi
             .where(
               (gunung) => gunung['nama'].toString().toLowerCase().contains(
                 query.toLowerCase(),
@@ -99,6 +185,168 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
             .toList();
       }
     });
+  }
+
+  Widget _buildRecommendationBanner(bool isDark, Color cardColor) {
+    if (!_isLoggedIn) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: const Color(0xFF2F4B7C).withOpacity(isDark ? 0.25 : 0.08),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(
+          children: [
+            const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF2F4B7C)),
+            const SizedBox(width: 8),
+            Expanded(
+              child: Text(
+                "Login untuk melihat rekomendasi gunung yang dipersonalisasi.",
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final String text;
+    if (_isLoadingRekomendasi) {
+      text = "Menyiapkan rekomendasi AI...";
+    } else if (_visibleRecommendedCount > 0) {
+      text =
+          "$_visibleRecommendedCount gunung dipersonalisasi untukmu, ditandai dengan badge Rekomendasi AI.";
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
+      child: Row(
+        children: [
+          if (_isLoadingRekomendasi)
+            const SizedBox(
+              width: 14,
+              height: 14,
+              child: CircularProgressIndicator(strokeWidth: 2),
+            )
+          else
+            const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF2F4B7C)),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 11.5,
+                color: isDark ? Colors.grey[400] : const Color(0xFF2F4B7C),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildAiBadge(dynamic rec, bool isDark) {
+    final score = rec is Map ? rec['score'] : null;
+    final matchScore = score is num ? (score * 100).round() : null;
+    final reason = rec is Map ? rec['reason']?.toString() : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Row(
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
+              decoration: BoxDecoration(
+                color: const Color(0xFF2F4B7C).withOpacity(isDark ? 0.35 : 0.1),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(
+                    Icons.auto_awesome,
+                    size: 10,
+                    color: Color(0xFF2F4B7C),
+                  ),
+                  const SizedBox(width: 3),
+                  const Text(
+                    "Rekomendasi AI",
+                    style: TextStyle(
+                      fontSize: 9,
+                      fontWeight: FontWeight.bold,
+                      color: Color(0xFF2F4B7C),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (matchScore != null) ...[
+              const SizedBox(width: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: const Color(0xFFF3E03B),
+                  borderRadius: BorderRadius.circular(6),
+                ),
+                child: Text(
+                  "$matchScore% cocok",
+                  style: const TextStyle(
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                    color: Color(0xFF2F4B7C),
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+        if (reason != null && reason.isNotEmpty) ...[
+          const SizedBox(height: 4),
+          Text(
+            reason,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 10.5,
+              height: 1.3,
+              color: isDark ? Colors.grey[400] : Colors.grey[600],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  void _openGunungWithEvent(dynamic gunung) {
+    final rec = _recFor(gunung);
+    if (rec != null) {
+      RecommendationService.logEvent(
+        eventType: 'click',
+        targetType: 'mountain',
+        targetId: gunung['id'] is int
+            ? gunung['id']
+            : int.tryParse(gunung['id']?.toString() ?? ''),
+        metadata: {
+          'source_page': 'daftar-gunung',
+          if (rec is Map) 'score': rec['score'],
+        },
+      );
+    }
+
+    Navigator.push(
+      context,
+      MaterialPageRoute(
+        builder: (context) => PencarianBasecampPage(gunung: gunung),
+      ),
+    );
   }
 
   @override
@@ -132,6 +380,25 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
         backgroundColor: iosCardColor,
         foregroundColor: isDark ? Colors.white : Colors.black,
         elevation: 0,
+        actions: [
+          if (_isLoggedIn)
+            _isRefreshingRekomendasi
+                ? const Padding(
+                    padding: EdgeInsets.symmetric(horizontal: 14),
+                    child: Center(
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    ),
+                  )
+                : IconButton(
+                    tooltip: "Perbarui rekomendasi",
+                    icon: const Icon(Icons.refresh_rounded),
+                    onPressed: () => fetchRekomendasi(refresh: true),
+                  ),
+        ],
         // Garis batas tipis di bawah AppBar khas iOS
         bottom: PreferredSize(
           preferredSize: const Size.fromHeight(0.5),
@@ -193,6 +460,8 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
               ),
             ),
           ),
+
+          _buildRecommendationBanner(isDark, iosCardColor),
 
           // Panel Rekomendasi Instan / Suggestion Box bergaya iOS Menu
           if (rekomendasiSaran.isNotEmpty)
@@ -265,13 +534,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                               rekomendasiSaran = [];
                             });
 
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    PencarianBasecampPage(gunung: gunungSaran),
-                              ),
-                            );
+                            _openGunungWithEvent(gunungSaran);
                           },
                         ),
                         if (gunungSaran != rekomendasiSaran.last)
@@ -307,6 +570,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                       String nama = gunung['nama'] ?? "Gunung";
                       String lokasi = gunung['lokasi'] ?? "Tidak Diketahui";
                       dynamic fotoRaw = gunung['foto_utama'];
+                      final rec = _recFor(gunung);
 
                       return Container(
                         margin: const EdgeInsets.only(bottom: 12),
@@ -330,21 +594,13 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                         ),
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) =>
-                                    PencarianBasecampPage(gunung: gunung),
-                              ),
-                            );
-                          },
+                          onTap: () => _openGunungWithEvent(gunung),
                           child: Row(
                             children: [
                               // Wadah Gambar Terpotong Presisi
                               SizedBox(
                                 width: 100,
-                                height: 100,
+                                height: 148,
                                 child:
                                     (fotoRaw == null ||
                                         fotoRaw.toString().isEmpty)
@@ -419,6 +675,10 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                                           ),
                                         ],
                                       ),
+                                      if (rec != null) ...[
+                                        const SizedBox(height: 8),
+                                        _buildAiBadge(rec, isDark),
+                                      ],
                                     ],
                                   ),
                                 ),
