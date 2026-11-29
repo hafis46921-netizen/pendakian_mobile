@@ -1,7 +1,5 @@
 class ApiConfig {
-  static const String baseUrl =
-      "http://192.168.1.5:8000/api";
+  static const String baseUrl = "https://pendakian.cicd.my.id/api";
 
-  static String get storageUrl =>
-      baseUrl.replaceAll('/api', '');
+  static String get storageUrl => baseUrl.replaceAll('/api', '');
 }
