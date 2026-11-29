@@ -1,12 +1,17 @@
 import 'dart:convert';
 import 'dart:io';
+
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
-import 'package:http/http.dart' as http;
+
 import '../../api_config.dart';
-import 'package:flutter/services.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
+import '../../widgets/custom_textfield.dart';
 
 class EditProfilePage extends StatefulWidget {
   const EditProfilePage({super.key});
@@ -122,7 +127,6 @@ class _EditProfilePageState extends State<EditProfilePage> {
         print("STATUS : ${response.statusCode}");
         print("BODY : ${response.body}");
 
-        throw Exception(response.body);
         throw Exception('Gagal memperbarui profil di server');
       }
     } catch (e) {
@@ -139,17 +143,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // iOS Theme Colors
-    final backgroundColor = isDark
-        ? const Color(0xFF000000)
-        : const Color(0xFFF2F2F7);
-    final cardColor = isDark
-        ? const Color(0xFF1C1C1E)
-        : Colors.white; // Fixed: Added '?'
-    final dividerColor = isDark
-        ? const Color(0xFF38383A)
-        : const Color(0xFFE5E5EA);
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return PopScope(
       canPop: true,
@@ -157,44 +159,38 @@ class _EditProfilePageState extends State<EditProfilePage> {
         if (didPop && _isDataChanged) return;
       },
       child: Scaffold(
-        backgroundColor: backgroundColor,
+        backgroundColor: bg,
         appBar: AppBar(
-          backgroundColor: cardColor,
+          backgroundColor: bg,
           elevation: 0,
+          scrolledUnderElevation: 0,
           centerTitle: true,
           title: Text(
-            "Ubah Profil",
+            'Ubah profil',
             style: TextStyle(
-              color: isDark ? Colors.white : Colors.black,
-              fontSize: 17,
-              fontWeight: FontWeight.w600,
+              color: textPrimary,
+              fontSize: 18,
+              fontWeight: FontWeight.w700,
             ),
           ),
-          leading: CupertinoButton(
-            padding: EdgeInsets.zero,
-            child: const Icon(
-              CupertinoIcons.chevron_back,
-              size: 24,
-              color: Color(0xFF007AFF),
+          leading: IconButton(
+            icon: Icon(
+              Icons.arrow_back_ios_new_rounded,
+              color: textPrimary,
+              size: 20,
             ),
             onPressed: () => Navigator.pop(context, true),
-          ),
-          bottom: PreferredSize(
-            preferredSize: const Size.fromHeight(0.5),
-            child: Container(color: dividerColor, height: 0.5),
           ),
         ),
         body: _isLoading
             ? const Center(child: CupertinoActivityIndicator(radius: 14))
             : SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
                 child: Form(
                   key: _formKey,
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      const SizedBox(height: 24),
-
-                      // Avatar Section
                       Center(
                         child: Column(
                           children: [
@@ -203,24 +199,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               child: Stack(
                                 children: [
                                   Container(
+                                    padding: const EdgeInsets.all(3),
                                     decoration: BoxDecoration(
                                       shape: BoxShape.circle,
                                       border: Border.all(
-                                        color: cardColor,
-                                        width: 3,
+                                        color: border,
+                                        width: 2,
                                       ),
-                                      boxShadow: [
-                                        BoxShadow(
-                                          color: Colors.black.withOpacity(0.06),
-                                          blurRadius: 12,
-                                        ),
-                                      ],
+                                      color: surface,
                                     ),
                                     child: CircleAvatar(
-                                      radius: 50,
+                                      radius: 52,
                                       backgroundColor: isDark
-                                          ? Colors.grey[800]
-                                          : Colors.grey[300],
+                                          ? AppColors.darkSurfaceMuted
+                                          : AppColors.fieldFill,
                                       backgroundImage: _imageFile != null
                                           ? FileImage(_imageFile!)
                                           : (_currentFotoUrl != null &&
@@ -228,31 +220,36 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                           ? NetworkImage(
                                               "${ApiConfig.baseUrl.replaceAll('/api', '')}/storage/$_currentFotoUrl",
                                             )
-                                          : null, // Fixed: Removed redundant casting
+                                          : null,
                                       child:
                                           (_imageFile == null &&
                                               (_currentFotoUrl == null ||
                                                   _currentFotoUrl!.isEmpty))
                                           ? Icon(
-                                              CupertinoIcons.person_fill,
-                                              size: 50,
-                                              color: Colors.grey[500],
+                                              Icons.person_rounded,
+                                              size: 48,
+                                              color: textSecondary,
                                             )
                                           : null,
                                     ),
                                   ),
                                   Positioned(
-                                    bottom: 0,
-                                    right: 0,
+                                    bottom: 2,
+                                    right: 2,
                                     child: Container(
-                                      padding: const EdgeInsets.all(6),
-                                      decoration: const BoxDecoration(
-                                        color: Color(0xFF2F4B7C),
+                                      padding: const EdgeInsets.all(8),
+                                      decoration: BoxDecoration(
+                                        color: isDark
+                                            ? const Color(0xFF5EA2E0)
+                                            : AppColors.primary,
                                         shape: BoxShape.circle,
+                                        border: Border.all(color: bg, width: 2),
                                       ),
-                                      child: const Icon(
-                                        CupertinoIcons.camera_fill,
-                                        color: Colors.white,
+                                      child: Icon(
+                                        Icons.camera_alt_rounded,
+                                        color: isDark
+                                            ? const Color(0xFF082033)
+                                            : Colors.white,
                                         size: 16,
                                       ),
                                     ),
@@ -261,74 +258,53 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            CupertinoButton(
-                              padding: EdgeInsets.zero,
+                            TextButton(
                               onPressed: _pickImage,
-                              child: const Text(
-                                "Edit Foto",
-                                style: TextStyle(
-                                  fontSize: 14,
-                                  color: Color(0xFF007AFF),
-                                  fontWeight: FontWeight.w400,
-                                ),
-                              ),
+                              child: const Text('Ubah foto'),
                             ),
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 15),
-                      _buildSectionHeader("INFORMASI PENGGUNA"),
-
-                      // Grouped Form Fields (iOS Style)
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
+                      const SizedBox(height: 20),
+                      _SectionLabel(
+                        title: 'Informasi pengguna',
+                        isDark: isDark,
+                      ),
+                      const SizedBox(height: 10),
+                      _FormCard(
+                        isDark: isDark,
                         child: Column(
                           children: [
-                            _buildiOSField(
-                              label: "Nama",
+                            CustomTextField(
                               controller: _nameController,
-                              placeholder: "Masukkan nama lengkap",
-                              isDark: isDark,
+                              label: 'Nama',
+                              hint: 'Masukkan nama lengkap',
+                              prefixIcon: Icons.person_outline_rounded,
+                              onChanged: (_) => _isDataChanged = true,
                               validator: (v) => v == null || v.isEmpty
                                   ? 'Nama tidak boleh kosong'
                                   : null,
                             ),
-                            Container(
-                              margin: const EdgeInsets.only(left: 16),
-                              color: dividerColor,
-                              height: 0.5,
-                            ), // Fixed: margin changed to only(left: 16)
-                            Container(
-                              margin: const EdgeInsets.only(left: 16),
-                              color: dividerColor,
-                              height: 0.5,
-                            ), // Fixed: margin changed to only(left: 16)
-                            _buildiOSField(
-                              label: "Email",
+                            const SizedBox(height: 16),
+                            CustomTextField(
                               controller: _emailController,
-                              placeholder: "alamat@email.com",
+                              label: 'Email',
+                              hint: 'alamat@email.com',
+                              prefixIcon: Icons.mail_outline_rounded,
                               keyboardType: TextInputType.emailAddress,
-                              isDark: isDark,
+                              onChanged: (_) => _isDataChanged = true,
                               validator: (v) => v == null || v.isEmpty
                                   ? 'Email tidak boleh kosong'
                                   : null,
                             ),
-                            Container(
-                              margin: const EdgeInsets.only(left: 16),
-                              color: dividerColor,
-                              height: 0.5,
-                            ), // Fixed: margin changed to only(left: 16)
-                            _buildiOSField(
-                              label: "Telepon",
+                            const SizedBox(height: 16),
+                            CustomTextField(
                               controller: _phoneController,
-                              placeholder: "08xxxxxxxxxx",
+                              label: 'Telepon',
+                              hint: '08xxxxxxxxxx',
+                              prefixIcon: Icons.phone_outlined,
                               keyboardType: TextInputType.phone,
-                              isDark: isDark,
+                              onChanged: (_) => _isDataChanged = true,
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
                                 LengthLimitingTextInputFormatter(13),
@@ -348,116 +324,33 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           ],
                         ),
                       ),
-
-                      const SizedBox(height: 22),
-                      _buildSectionHeader("ALAMAT"),
-                      Container(
-                        margin: const EdgeInsets.symmetric(horizontal: 16),
-                        decoration: BoxDecoration(
-                          color: cardColor,
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        child: _buildiOSField(
-                          label: "Alamat",
+                      const SizedBox(height: 20),
+                      _SectionLabel(title: 'Alamat', isDark: isDark),
+                      const SizedBox(height: 10),
+                      _FormCard(
+                        isDark: isDark,
+                        child: CustomTextField(
                           controller: _addressController,
-                          placeholder: "Tulis alamat lengkap rumah Anda",
+                          label: 'Alamat lengkap',
+                          hint: 'Tulis alamat lengkap rumah Anda',
+                          prefixIcon: Icons.location_on_outlined,
                           maxLines: 3,
-                          isDark: isDark,
+                          onChanged: (_) => _isDataChanged = true,
                           validator: (v) => v == null || v.isEmpty
                               ? 'Alamat tidak boleh kosong'
                               : null,
                         ),
                       ),
-
-                      const SizedBox(height: 40),
-
-                      // iOS Call To Action Button
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 16),
-                        child: SizedBox(
-                          width: double.infinity,
-                          child: CupertinoButton(
-                            color: const Color(0xFF2F4B7C),
-                            borderRadius: BorderRadius.circular(12),
-                            onPressed: _saveProfile,
-                            child: const Text(
-                              "Simpan Perubahan",
-                              style: TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 16,
-                                color: Colors.white,
-                              ),
-                            ),
-                          ),
-                        ),
+                      const SizedBox(height: 28),
+                      PrimaryButton(
+                        label: 'Simpan perubahan',
+                        onPressed: _saveProfile,
+                        isLoading: _isLoading,
                       ),
-                      const SizedBox(height: 40),
                     ],
                   ),
                 ),
               ),
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 32, bottom: 8, top: 8),
-      child: Text(
-        title,
-        style: TextStyle(
-          fontSize: 12,
-          fontWeight: FontWeight.w400,
-          color: Colors.grey[500],
-          letterSpacing: 0.4,
-        ),
-      ),
-    );
-  }
-
-  Widget _buildiOSField({
-    required String label,
-    required TextEditingController controller,
-    required String placeholder,
-    required bool isDark,
-    TextInputType? keyboardType,
-    int maxLines = 1,
-    String? Function(String?)? validator,
-    List<TextInputFormatter>? inputFormatters,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-      child: TextFormField(
-        controller: controller,
-        keyboardType: keyboardType,
-        maxLines: maxLines,
-        inputFormatters: inputFormatters,
-        style: TextStyle(
-          color: isDark ? Colors.white : Colors.black,
-          fontSize: 15,
-        ),
-        onChanged: (_) => _isDataChanged = true,
-        validator: validator,
-        decoration: InputDecoration(
-          alignLabelWithHint: true,
-          labelText: label,
-          labelStyle: TextStyle(
-            color: isDark ? Colors.grey[400] : Colors.grey[600],
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-          ),
-          hintText: placeholder,
-          hintStyle: TextStyle(
-            color: isDark ? Colors.grey[700] : Colors.grey[400],
-            fontSize: 15,
-          ),
-          border: InputBorder.none,
-          enabledBorder: InputBorder.none,
-          focusedBorder: InputBorder.none,
-          errorBorder: InputBorder.none,
-          focusedErrorBorder: InputBorder.none,
-          contentPadding: const EdgeInsets.symmetric(vertical: 8),
-        ),
       ),
     );
   }
@@ -469,5 +362,47 @@ class _EditProfilePageState extends State<EditProfilePage> {
     _phoneController.dispose();
     _addressController.dispose();
     super.dispose();
+  }
+}
+
+class _SectionLabel extends StatelessWidget {
+  const _SectionLabel({required this.title, required this.isDark});
+
+  final String title;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Text(
+      title,
+      style: TextStyle(
+        fontSize: 14,
+        fontWeight: FontWeight.w700,
+        color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+      ),
+    );
+  }
+}
+
+class _FormCard extends StatelessWidget {
+  const _FormCard({required this.child, required this.isDark});
+
+  final Widget child;
+  final bool isDark;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+      ),
+      child: child,
+    );
   }
 }

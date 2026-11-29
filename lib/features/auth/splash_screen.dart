@@ -1,6 +1,9 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart'; // Ditambahkan untuk komponen khas iOS
 import 'dart:async';
+
+import 'package:flutter/cupertino.dart';
+import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
 
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key});
@@ -10,7 +13,7 @@ class SplashScreen extends StatefulWidget {
 }
 
 class _SplashScreenState extends State<SplashScreen> {
-  double _opacity = 0.0; // Mengatur awal animasi memudar (invisible)
+  double _opacity = 0.0;
 
   @override
   void initState() {
@@ -19,22 +22,19 @@ class _SplashScreenState extends State<SplashScreen> {
     _startSplashScreen();
   }
 
-  // Animasi logo memudar masuk (Fade-in) khas iOS awal boot aplikasi
-  _startAnimation() {
+  void _startAnimation() {
     Future.delayed(const Duration(milliseconds: 200), () {
       if (mounted) {
         setState(() {
-          _opacity = 1.0; // Logo memudar penuh ke terlihat
+          _opacity = 1.0;
         });
       }
     });
   }
 
-  _startSplashScreen() async {
-    var duration = const Duration(seconds: 3);
-    return Timer(duration, () {
+  void _startSplashScreen() {
+    Timer(const Duration(seconds: 3), () {
       if (mounted) {
-        // Pindah ke MainNavigation secara otomatis
         Navigator.pushReplacementNamed(context, '/main');
       }
     });
@@ -42,74 +42,118 @@ class _SplashScreenState extends State<SplashScreen> {
 
   @override
   Widget build(BuildContext context) {
-    // Deteksi mode gelap sistem agar background adaptif dan nyaman di mata
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final background = isDark ? AppColors.darkBackground : AppColors.primary;
+    final foreground = Colors.white;
+    final mutedForeground = Colors.white.withOpacity(0.72);
 
     return Scaffold(
-      // Warna background adaptif khas ekosistem SummitGo
-      backgroundColor: isDark ? const Color(0xFF1E3253) : const Color(0xFF2F4B7C),
+      backgroundColor: background,
       body: Stack(
         children: [
-          // Konten Utama di Tengah Layar
-          Center(
+          Positioned.fill(
+            child: DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                  colors: isDark
+                      ? const [Color(0xFF0B1220), Color(0xFF13243D)]
+                      : const [Color(0xFF0F4C81), Color(0xFF1A6AA8)],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: -80,
+            right: -40,
+            child: Container(
+              width: 220,
+              height: 220,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: Colors.white.withOpacity(isDark ? 0.04 : 0.08),
+              ),
+            ),
+          ),
+          Positioned(
+            bottom: -60,
+            left: -30,
+            child: Container(
+              width: 180,
+              height: 180,
+              decoration: BoxDecoration(
+                shape: BoxShape.circle,
+                color: AppColors.accent.withOpacity(isDark ? 0.08 : 0.12),
+              ),
+            ),
+          ),
+          SafeArea(
+            child: Center(
+              child: AnimatedOpacity(
+                opacity: _opacity,
+                duration: const Duration(milliseconds: 900),
+                curve: Curves.easeOut,
+                child: Column(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(28),
+                      decoration: BoxDecoration(
+                        color: Colors.white.withOpacity(isDark ? 0.06 : 0.1),
+                        borderRadius: BorderRadius.circular(32),
+                        border: Border.all(
+                          color: Colors.white.withOpacity(0.12),
+                        ),
+                      ),
+                      child: Image.asset(
+                        'assets/images/logosummitgo.png',
+                        width: 132,
+                        errorBuilder: (context, error, stackTrace) => Icon(
+                          Icons.terrain_rounded,
+                          size: 72,
+                          color: foreground,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    CupertinoActivityIndicator(color: foreground, radius: 13),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            left: 24,
+            right: 24,
+            bottom: 40,
             child: AnimatedOpacity(
               opacity: _opacity,
-              duration: const Duration(milliseconds: 1000), // Kecepatan transisi fade-in 1 detik
-              curve: Curves.easeOut,
+              duration: const Duration(milliseconds: 1100),
               child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
                 children: [
-                  // Logo Utama SummitGo
-                  Image.asset(
-                    'assets/images/logosummitgo.png',
-                    width: 180, // Disesuaikan agar proporsinya pas dan elegan
-                    errorBuilder: (context, error, stackTrace) => 
-                      const Icon(Icons.terrain, size: 80, color: Colors.white),
+                  Text(
+                    'SUMMITGO',
+                    style: TextStyle(
+                      color: mutedForeground,
+                      fontSize: 13,
+                      fontWeight: FontWeight.w700,
+                      letterSpacing: 3,
+                    ),
                   ),
-                  const SizedBox(height: 30),
-                  
-                  // Indikator Loading Bergaya iOS (Cupertino)
-                  const CupertinoActivityIndicator(
-                    color: Colors.white,
-                    radius: 14, // Ukuran indikator yang pas & clean
+                  const SizedBox(height: 6),
+                  Text(
+                    'Safe Climbing, Better Experience',
+                    style: TextStyle(
+                      color: Colors.white.withOpacity(0.56),
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                    ),
                   ),
                 ],
               ),
             ),
           ),
-          
-          // Teks Hak Cipta / Branding di Bagian Bawah Layar khas Aplikasi iOS Modern
-          Positioned(
-            bottom: 40,
-            left: 0,
-            right: 0,
-            child: AnimatedOpacity(
-              opacity: _opacity,
-              duration: const Duration(milliseconds: 1200),
-              child: const Column(
-                children: [
-                  Text(
-                    "SUMMITGO",
-                    style: TextStyle(
-                      color: Colors.white70,
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      letterSpacing: 3, // Jarak renggang antar huruf yang estetik
-                    ),
-                  ),
-                  SizedBox(height: 4),
-                  Text(
-                    "Safe Climbing, Better Experience",
-                    style: TextStyle(
-                      color: Colors.white54,
-                      fontSize: 10,
-                      fontWeight: FontWeight.w400,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          )
         ],
       ),
     );

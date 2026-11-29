@@ -1,122 +1,184 @@
-// lib/features/profile/riwayat_pendakian_page.dart
 import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
+import '../../widgets/status_badge.dart';
 
 class RiwayatPendakianPage extends StatelessWidget {
   const RiwayatPendakianPage({super.key});
 
   @override
   Widget build(BuildContext context) {
-    // Deteksi apakah sedang dalam mode gelap
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
-    // Data dummy riwayat transaksi tiket pendakian
     final List<Map<String, dynamic>> listRiwayat = [
       {
         "gunung": "Gunung Ciremai",
         "jalur": "Sadarehe",
         "tanggal": "11-11-2025",
         "status": "Selesai",
-        "warna": Colors.green,
       },
       {
         "gunung": "Gunung Prau",
         "jalur": "Patakbanteng",
         "tanggal": "24-01-2026",
         "status": "Selesai",
-        "warna": Colors.green,
       },
       {
         "gunung": "Gunung Gede",
         "jalur": "Cibodas",
         "tanggal": "18-05-2026",
         "status": "Pending",
-        "warna": Colors.orange,
       },
     ];
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text(
-          "Riwayat Pendakian",
+        backgroundColor: bg,
+        elevation: 0,
+        scrolledUnderElevation: 0,
+        centerTitle: true,
+        title: Text(
+          'Riwayat pendakian',
           style: TextStyle(
             fontSize: 18,
-            fontWeight: FontWeight.bold,
-            color: Colors.white,
+            fontWeight: FontWeight.w700,
+            color: textPrimary,
           ),
         ),
-        // Menyesuaikan warna AppBar saat mode gelap agar tidak terlalu kontras berganti warna
-        backgroundColor: isDark ? const Color(0xFF1E1E1E) : const Color(0xFF2F4B7C),
-        iconTheme: const IconThemeData(color: Colors.white),
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: textPrimary,
+          ),
+          onPressed: () => Navigator.pop(context),
+        ),
       ),
-      body: ListView.builder(
-        padding: const EdgeInsets.all(15),
+      body: ListView.separated(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
         itemCount: listRiwayat.length,
+        separatorBuilder: (_, __) => const SizedBox(height: 12),
         itemBuilder: (context, index) {
           final item = listRiwayat[index];
-          return Card(
-            margin: const EdgeInsets.only(bottom: 12),
-            color: Theme.of(context).cardColor, // Memastikan card mengikuti tema global
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(15),
+          final status = item['status']?.toString() ?? '';
+          final tone = _statusTone(status);
+
+          return Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: AppRadius.lgRadius,
+              border: Border.all(color: border),
+              boxShadow: isDark ? null : AppShadows.soft(Colors.black),
             ),
-            elevation: 0,
-            child: ListTile(
-              contentPadding: const EdgeInsets.all(15),
-              // 1. PERBAIKAN: Latar belakang icon terrain disesuaikan agar tidak terlalu terang di mode gelap
-              leading: Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[800] : const Color(0xFFE8F0FE),
-                  borderRadius: BorderRadius.circular(10),
-                ),
-                child: Icon(
-                  Icons.terrain, 
-                  color: isDark ? Colors.white70 : const Color(0xFF2F4B7C),
-                ),
-              ),
-              // 2. PERBAIKAN: Mengunci warna teks judul agar kontras di kedua mode
-              title: Text(
-                item['gunung'],
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                ),
-              ),
-              // 3. PERBAIKAN: Memberikan warna abu-abu dinamis untuk teks subtitle
-              subtitle: Padding(
-                padding: const EdgeInsets.only(top: 4.0),
-                child: Text(
-                  "Jalur: ${item['jalur']}\nTanggal: ${item['tanggal']}",
-                  style: TextStyle(
-                    fontSize: 12, 
-                    height: 1.4,
-                    color: isDark ? Colors.grey[400] : Colors.grey[700],
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.1),
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                  child: Icon(
+                    Icons.terrain_rounded,
+                    color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
                   ),
                 ),
-              ),
-              trailing: Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 6,
-                ),
-                decoration: BoxDecoration(
-                  color: item['warna'].withOpacity(isDark ? 0.25 : 0.15), // Sedikit lebih tebal opasitasnya di dark mode
-                  borderRadius: BorderRadius.circular(20),
-                ),
-                child: Text(
-                  item['status'],
-                  style: TextStyle(
-                    color: item['warna'],
-                    fontSize: 11,
-                    fontWeight: FontWeight.bold,
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Expanded(
+                            child: Text(
+                              item['gunung']?.toString() ?? '-',
+                              style: TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w700,
+                                color: textPrimary,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          StatusBadge(label: status, tone: tone, compact: true),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      _InfoRow(
+                        icon: Icons.route_outlined,
+                        label: 'Jalur ${item['jalur'] ?? '-'}',
+                        color: textSecondary,
+                      ),
+                      const SizedBox(height: 4),
+                      _InfoRow(
+                        icon: Icons.calendar_today_outlined,
+                        label: item['tanggal']?.toString() ?? '-',
+                        color: textSecondary,
+                      ),
+                    ],
                   ),
                 ),
-              ),
+              ],
             ),
           );
         },
       ),
+    );
+  }
+
+  BadgeTone _statusTone(String status) {
+    switch (status.toLowerCase()) {
+      case 'selesai':
+        return BadgeTone.success;
+      case 'pending':
+        return BadgeTone.warning;
+      case 'dibatalkan':
+        return BadgeTone.danger;
+      default:
+        return BadgeTone.neutral;
+    }
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    required this.color,
+  });
+
+  final IconData icon;
+  final String label;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        Icon(icon, size: 14, color: color),
+        const SizedBox(width: 6),
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 13, height: 1.4, color: color),
+          ),
+        ),
+      ],
     );
   }
 }

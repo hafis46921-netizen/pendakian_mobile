@@ -1,24 +1,18 @@
-// lib/features/ticket/isi_data_diri_page.dart
+import 'dart:convert';
+import 'dart:io';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'dart:convert'; // Ditambahkan untuk JSON Encode
-import 'package:http/http.dart'
-    as http; // Ditambahkan untuk HTTP Request ke Laravel
-import 'package:shared_preferences/shared_preferences.dart'; // Ditambahkan untuk mengambil Token Auth
-import '../../api_config.dart'; // Ditambahkan untuk konfigurasi Base URL API kamu
-import 'dart:io';
+import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import 'package:lucide_icons/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-String getSafeImage(dynamic image) {
-  if (image == null) return 'assets/images/puncak_ciremai.jpg';
-
-  if (image is String && image.trim().isNotEmpty) {
-    return image;
-  }
-
-  return 'assets/images/puncak_ciremai.jpg';
-}
+import '../../api_config.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/image_helper.dart';
+import '../../widgets/custom_button.dart';
 
 class IsiDataDiriPage extends StatefulWidget {
   final Map<String, dynamic> dataTiket;
@@ -46,7 +40,6 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
     super.initState();
     _jumlahPendaki = widget.dataTiket['jumlah_pendaki'] ?? 1;
 
-    // Debugging untuk memantau aliran data dari halaman sebelumnya
     print("=== DEBUG DATA TIKET DI HALAMAN DATA DIRI ===");
     print(
       "Basecamp ID dari halaman sebelumnya: ${widget.dataTiket['basecamp_id']}",
@@ -79,7 +72,6 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
     super.dispose();
   }
 
-  // Mengonversi format tanggal DD/MM/YYYY dari aplikasi ke YYYY-MM-DD standar MySQL/Laravel
   String _formatTanggalKeDatabase(String tanggal) {
     try {
       if (tanggal.isEmpty) return '';
@@ -90,7 +82,7 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
           String hari = parts[0].padLeft(2, '0');
           String bulan = parts[1].padLeft(2, '0');
           String tahun = parts[2];
-          return "$tahun-$bulan-$hari"; // Menjadi YYYY-MM-DD
+          return "$tahun-$bulan-$hari";
         }
       }
 
@@ -100,7 +92,7 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
           String hari = parts[0].padLeft(2, '0');
           String bulan = parts[1].padLeft(2, '0');
           String tahun = parts[2];
-          return "$tahun-$bulan-$hari"; // Menjadi YYYY-MM-DD
+          return "$tahun-$bulan-$hari";
         }
       }
       return tanggal;
@@ -110,7 +102,6 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
     }
   }
 
-  // FUNGSI HTTP REQUEST: Mengirim data registrasi dan menyimpannya ke MySQL via Laravel
   Future<Map<String, dynamic>?> storeBooking() async {
     try {
       final prefs = await SharedPreferences.getInstance();
@@ -216,19 +207,13 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
       lastDate: DateTime.now().subtract(const Duration(days: 365 * 10)),
       builder: (context, child) {
         return Theme(
-          data: isDark
-              ? ThemeData.dark().copyWith(
-                  colorScheme: const ColorScheme.dark(
-                    primary: Color(0xFF6A93D4),
-                    onPrimary: Colors.white,
-                    surface: Color(0xFF1E1E1E),
-                  ),
-                )
-              : ThemeData.light().copyWith(
-                  colorScheme: const ColorScheme.light(
-                    primary: Color(0xFF2F4B7C),
-                  ),
-                ),
+          data: Theme.of(context).copyWith(
+            colorScheme: Theme.of(context).colorScheme.copyWith(
+              primary: isDark ? const Color(0xFF5EA2E0) : AppColors.primary,
+              onPrimary: isDark ? const Color(0xFF082033) : Colors.white,
+              surface: isDark ? AppColors.darkSurface : AppColors.surface,
+            ),
+          ),
           child: child!,
         );
       },
@@ -264,110 +249,124 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
       builder: (context) {
         return Container(
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(25)),
+            color: isDark ? AppColors.darkSurface : AppColors.surface,
+            borderRadius: const BorderRadius.vertical(
+              top: Radius.circular(AppRadius.xl),
+            ),
           ),
-          padding: const EdgeInsets.all(25),
-          child: SingleChildScrollView(
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Data Tiket",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark
-                        ? const Color(0xFF6A93D4)
-                        : const Color(0xFF2F4B7C),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _buildTextRow(
-                  "Gunung:",
-                  widget.dataTiket['gunung'] ?? "-",
-                  isDark,
-                ),
-                _buildTextRow(
-                  "Jalur:",
-                  widget.dataTiket['basecamp_nama'] ??
-                      widget.dataTiket['jalur'] ??
-                      "-",
-                  isDark,
-                ),
-                _buildTextRow(
-                  "Tanggal Masuk:",
-                  widget.dataTiket['tanggal_masuk'] ?? "-",
-                  isDark,
-                ),
-                _buildTextRow(
-                  "Tanggal Keluar:",
-                  widget.dataTiket['tanggal_keluar'] ?? "-",
-                  isDark,
-                ),
-                _buildTextRow(
-                  "Jumlah Pendaki:",
-                  "$_jumlahPendaki Orang",
-                  isDark,
-                ),
-                _buildTextRow(
-                  "Harga Tiket:",
-                  widget.dataTiket['harga'] ?? "-",
-                  isDark,
-                  isBold: true,
-                ),
-
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  child: Divider(
-                    color: isDark ? Colors.grey[800] : Colors.grey[300],
-                  ),
-                ),
-
-                Text(
-                  "Data Penanggung Jawab (Ketua)",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark
-                        ? const Color(0xFF6A93D4)
-                        : const Color(0xFF2F4B7C),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                _buildTextRow(
-                  "Nama Ketua:",
-                  _namaControllers[0].text.isEmpty
-                      ? "Pendaki"
-                      : _namaControllers[0].text,
-                  isDark,
-                ),
-                _buildTextRow(
-                  "No ID / KTP:",
-                  _identitasControllers[0].text.isEmpty
-                      ? "-"
-                      : _identitasControllers[0].text,
-                  isDark,
-                ),
-
-                const SizedBox(height: 25),
-
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark
-                          ? const Color(0xFF3A5A98)
-                          : const Color(0xFF2F4B7C),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+          padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+          child: SafeArea(
+            top: false,
+            child: SingleChildScrollView(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Center(
+                    child: Container(
+                      width: 42,
+                      height: 4,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF475569)
+                            : const Color(0xFFCBD5E1),
+                        borderRadius: BorderRadius.circular(99),
                       ),
                     ),
+                  ),
+                  const SizedBox(height: 18),
+                  Text(
+                    'Tinjau data pendaftaran',
+                    style: TextStyle(
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    'Pastikan data tiket dan ketua rombongan sudah benar.',
+                    style: TextStyle(
+                      fontSize: 13,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                    ),
+                  ),
+                  const SizedBox(height: 18),
+                  _SheetSection(
+                    isDark: isDark,
+                    title: 'Data tiket',
+                    child: Column(
+                      children: [
+                        _buildTextRow(
+                          'Gunung',
+                          widget.dataTiket['gunung']?.toString() ?? '-',
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'Jalur',
+                          widget.dataTiket['basecamp_nama']?.toString() ??
+                              widget.dataTiket['jalur']?.toString() ??
+                              '-',
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'Tanggal masuk',
+                          widget.dataTiket['tanggal_masuk']?.toString() ?? '-',
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'Tanggal keluar',
+                          widget.dataTiket['tanggal_keluar']?.toString() ?? '-',
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'Jumlah pendaki',
+                          '$_jumlahPendaki Orang',
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'Harga tiket',
+                          widget.dataTiket['harga']?.toString() ?? '-',
+                          isDark,
+                          isBold: true,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  _SheetSection(
+                    isDark: isDark,
+                    title: 'Ketua rombongan',
+                    child: Column(
+                      children: [
+                        _buildTextRow(
+                          'Nama ketua',
+                          _namaControllers[0].text.isEmpty
+                              ? 'Pendaki'
+                              : _namaControllers[0].text,
+                          isDark,
+                        ),
+                        _buildTextRow(
+                          'No ID / KTP',
+                          _identitasControllers[0].text.isEmpty
+                              ? '-'
+                              : _identitasControllers[0].text,
+                          isDark,
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 20),
+                  PrimaryButton(
+                    label: 'Lanjut ke sewa peralatan',
+                    icon: LucideIcons.arrowRight,
                     onPressed: () {
                       final navigator = Navigator.of(context);
-                      navigator.pop(); // Tutup bottom sheet tinjau
+                      navigator.pop();
 
                       List<Map<String, dynamic>> dataAnggota = [];
                       for (int i = 0; i < _jumlahPendaki; i++) {
@@ -393,16 +392,9 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
                         arguments: combinedData,
                       );
                     },
-                    child: const Text(
-                      "Lanjut ke Sewa Peralatan",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
@@ -413,209 +405,112 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    String imagePath = getSafeImage(widget.dataTiket['image']);
+    final rawImage = widget.dataTiket['image'];
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.black : const Color(0xFFF4F6F9),
+      backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
       body: GestureDetector(
         onTap: () => FocusScope.of(context).unfocus(),
         child: Form(
           key: _formKey,
-          child: ListView(
-            padding: EdgeInsets.zero,
-            children: [
-              Stack(
-                children: [
-                  Container(
-                    height: 220,
-                    width: double.infinity,
-                    decoration: BoxDecoration(
-                      image: DecorationImage(
-                        image: AssetImage(
-                          imagePath.isNotEmpty
-                              ? imagePath
-                              : 'assets/images/puncak_ciremai.jpg',
+          child: CustomScrollView(
+            slivers: [
+              SliverToBoxAdapter(
+                child: Stack(
+                  children: [
+                    SizedBox(
+                      height: 230,
+                      width: double.infinity,
+                      child: AppNetworkImage(raw: rawImage, fit: BoxFit.cover),
+                    ),
+                    Positioned.fill(
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topCenter,
+                            end: Alignment.bottomCenter,
+                            colors: [
+                              Colors.black.withOpacity(0.2),
+                              Colors.black.withOpacity(0.05),
+                              Colors.black.withOpacity(0.5),
+                            ],
+                          ),
                         ),
-                        fit: BoxFit.cover,
                       ),
                     ),
-                  ),
-                  Container(height: 220, color: Colors.black.withOpacity(0.3)),
-                  Positioned(
-                    top: 45,
-                    left: 15,
-                    child: Row(
-                      children: [
-                        IconButton(
-                          icon: const Icon(
-                            Icons.arrow_back,
-                            color: Colors.white,
-                            size: 26,
-                          ),
-                          onPressed: () => Navigator.pop(context),
-                        ),
-                        const SizedBox(width: 10),
-                        const Text(
-                          "Pendaftaran",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 18,
-                            fontWeight: FontWeight.bold,
-                          ),
-                        ),
-                      ],
+                    Positioned(
+                      top: MediaQuery.of(context).padding.top + 8,
+                      left: 16,
+                      child: _CircleIconButton(
+                        icon: LucideIcons.arrowLeft,
+                        onTap: () => Navigator.pop(context),
+                      ),
                     ),
-                  ),
-                ],
-              ),
-
-              ListView.builder(
-                shrinkWrap: true,
-                physics: const NeverScrollableScrollPhysics(),
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 20,
-                  vertical: 10,
-                ),
-                itemCount: _jumlahPendaki,
-                itemBuilder: (context, index) {
-                  return Container(
-                    margin: const EdgeInsets.only(bottom: 20),
-                    width: double.infinity,
-                    padding: const EdgeInsets.all(20),
-                    decoration: BoxDecoration(
-                      color: Theme.of(context).cardColor,
-                      borderRadius: BorderRadius.circular(20),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withOpacity(isDark ? 0.3 : 0.05),
-                          blurRadius: 10,
-                          offset: const Offset(0, 5),
-                        ),
-                      ],
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          index == 0
-                              ? "Data Ketua Kelompok"
-                              : "Data Anggota #$index",
-                          style: TextStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? const Color(0xFF6A93D4)
-                                : const Color(0xFF2F4B7C),
-                          ),
-                        ),
-                        const SizedBox(height: 15),
-
-                        _buildFormRow(
-                          "Nama",
-                          _namaControllers[index],
-                          "Masukkan Nama Lengkap",
-                          isDark,
-                        ),
-                        _buildFormRow(
-                          "Alamat",
-                          _alamatControllers[index],
-                          "Masukkan Alamat Lengkap & Kota Asal",
-                          isDark,
-                          maxLines: 2,
-                        ),
-                        _buildDatePickerRow(
-                          "Tanggal Lahir",
-                          _tanggalLahirControllers[index],
-                          "Pilih Tanggal Lahir",
-                          isDark,
-                          () {
-                            _selectDate(context, index, isDark);
-                          },
-                        ),
-                        _buildGenderRow(
-                          "Jenis Kelamin",
-                          _genderControllers[index],
-                          isDark,
-                        ),
-                        _buildFormRow(
-                          "Kartu Identitas",
-                          _identitasControllers[index],
-                          "Nomor NIK KTP / Kartu Pelajar (16 Digit)",
-                          isDark,
-                          isNumeric: true,
-                          maxLength: 16,
-                        ),
-
-                        const SizedBox(height: 10),
-
-                        Text(
-                          "Foto Identitas",
-                          style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.grey[300]
-                                : const Color(0xFF2F4B7C),
-                            fontSize: 12,
-                          ),
-                        ),
-
-                        const SizedBox(height: 8),
-
-                        GestureDetector(
-                          onTap: () => _pickImage(index),
-                          child: Container(
-                            height: 120,
-                            width: double.infinity,
-                            decoration: BoxDecoration(
-                              borderRadius: BorderRadius.circular(10),
-                              border: Border.all(color: Colors.grey),
+                    Positioned(
+                      left: 20,
+                      right: 20,
+                      bottom: 24,
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          const Text(
+                            'Data pendaki',
+                            style: TextStyle(
+                              color: Colors.white70,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
                             ),
-                            child: _fotoIdentitas[index] != null
-                                ? ClipRRect(
-                                    borderRadius: BorderRadius.circular(10),
-                                    child: kIsWeb
-                                        ? Image.network(
-                                            _fotoIdentitas[index]!.path,
-                                            fit: BoxFit.cover,
-                                          )
-                                        : Image.file(
-                                            File(_fotoIdentitas[index]!.path),
-                                            fit: BoxFit.cover,
-                                          ),
-                                  )
-                                : const Center(
-                                    child: Column(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.center,
-                                      children: [
-                                        Icon(Icons.upload_file),
-                                        SizedBox(height: 8),
-                                        Text("Upload Foto KTP/Kartu Pelajar"),
-                                      ],
-                                    ),
-                                  ),
                           ),
-                        ),
-                      ],
-                    ),
-                  );
-                },
-              ),
-
-              Padding(
-                padding: const EdgeInsets.only(left: 20, right: 20, bottom: 30),
-                child: SizedBox(
-                  width: double.infinity,
-                  height: 48,
-                  child: ElevatedButton(
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: isDark
-                          ? const Color(0xFF3A5A98)
-                          : const Color(0xFF2F4B7C),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
+                          const SizedBox(height: 4),
+                          Text(
+                            widget.dataTiket['gunung']?.toString() ??
+                                'Pendaftaran',
+                            style: const TextStyle(
+                              color: Colors.white,
+                              fontSize: 26,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: -0.4,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                  ],
+                ),
+              ),
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
+                sliver: SliverList(
+                  delegate: SliverChildBuilderDelegate((context, index) {
+                    return Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: _MemberCard(
+                        isDark: isDark,
+                        index: index,
+                        namaController: _namaControllers[index],
+                        alamatController: _alamatControllers[index],
+                        tanggalLahirController: _tanggalLahirControllers[index],
+                        genderController: _genderControllers[index],
+                        identitasController: _identitasControllers[index],
+                        fotoIdentitas: _fotoIdentitas[index],
+                        onPickDate: () => _selectDate(context, index, isDark),
+                        onPickImage: () => _pickImage(index),
+                        onGenderChanged: (value) {
+                          setState(
+                            () => _genderControllers[index].text = value,
+                          );
+                        },
+                      ),
+                    );
+                  }, childCount: _jumlahPendaki),
+                ),
+              ),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 32),
+                  child: PrimaryButton(
+                    label: 'Tinjau pendaftaran',
+                    icon: LucideIcons.clipboardCheck,
                     onPressed: () {
                       if (_formKey.currentState!.validate()) {
                         bool semuaFotoAda = _fotoIdentitas.every(
@@ -636,213 +531,12 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
                         _showKonfirmasiBottomSheet(context, isDark);
                       }
                     },
-                    child: const Text(
-                      "Tinjau Pembayaran",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                   ),
                 ),
               ),
             ],
           ),
         ),
-      ),
-    );
-  }
-
-  Widget _buildFormRow(
-    String label,
-    TextEditingController controller,
-    String hint,
-    bool isDark, {
-    int maxLines = 1,
-    bool isNumeric = false,
-    int? maxLength,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: controller,
-            maxLines: maxLines,
-            maxLength: maxLength,
-            keyboardType: isNumeric ? TextInputType.number : TextInputType.text,
-            inputFormatters: isNumeric
-                ? [FilteringTextInputFormatter.digitsOnly]
-                : [],
-            style: TextStyle(
-              color: isDark ? Colors.white : Colors.black87,
-              fontSize: 13,
-            ),
-            validator: (val) {
-              if (val == null || val.isEmpty) return "$label wajib diisi";
-              if (isNumeric && maxLength != null && val.length < 12) {
-                return "$label minimal berkisar antara 12-16 digit";
-              }
-              return null;
-            },
-            decoration: InputDecoration(
-              hintText: hint,
-              counterText: "",
-              hintStyle: TextStyle(
-                fontSize: 12,
-                color: isDark ? Colors.grey[600] : Colors.grey,
-              ),
-              filled: true,
-              fillColor: isDark ? Colors.grey[850] : const Color(0xFFF2F2F2),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildDatePickerRow(
-    String label,
-    TextEditingController controller,
-    String hint,
-    bool isDark,
-    VoidCallback onTap,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: controller,
-            readOnly: true,
-            onTap: onTap,
-            style: TextStyle(
-              color: isDark ? Colors.white : Colors.black87,
-              fontSize: 13,
-            ),
-            validator: (val) =>
-                val == null || val.isEmpty ? "$label belum dipilih" : null,
-            decoration: InputDecoration(
-              hintText: hint,
-              suffixIcon: Icon(
-                Icons.calendar_month,
-                color: isDark ? Colors.grey[400] : Colors.grey[600],
-                size: 18,
-              ),
-              hintStyle: TextStyle(
-                fontSize: 12,
-                color: isDark ? Colors.grey[600] : Colors.grey,
-              ),
-              filled: true,
-              fillColor: isDark ? Colors.grey[850] : const Color(0xFFF2F2F2),
-              border: OutlineInputBorder(
-                borderRadius: BorderRadius.circular(10),
-                borderSide: BorderSide.none,
-              ),
-              contentPadding: const EdgeInsets.symmetric(
-                horizontal: 12,
-                vertical: 12,
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildGenderRow(
-    String label,
-    TextEditingController controller,
-    bool isDark,
-  ) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 15),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontWeight: FontWeight.bold,
-              color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
-              fontSize: 12,
-            ),
-          ),
-          const SizedBox(height: 8),
-          Row(
-            children: [
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(
-                    child: Text("Laki-laki", style: TextStyle(fontSize: 12)),
-                  ),
-                  selected: controller.text == "L",
-                  selectedColor: const Color(0xFF2F4B7C),
-                  labelStyle: TextStyle(
-                    color: controller.text == "L"
-                        ? Colors.white
-                        : (isDark ? Colors.grey[300] : Colors.black87),
-                    fontWeight: controller.text == "L"
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                  onSelected: (bool selected) {
-                    if (selected) setState(() => controller.text = "L");
-                  },
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: ChoiceChip(
-                  label: const Center(
-                    child: Text("Perempuan", style: TextStyle(fontSize: 12)),
-                  ),
-                  selected: controller.text == "P",
-                  selectedColor: const Color(0xFF2F4B7C),
-                  labelStyle: TextStyle(
-                    color: controller.text == "P"
-                        ? Colors.white
-                        : (isDark ? Colors.grey[300] : Colors.black87),
-                    fontWeight: controller.text == "P"
-                        ? FontWeight.bold
-                        : FontWeight.normal,
-                  ),
-                  onSelected: (bool selected) {
-                    if (selected) setState(() => controller.text = "P");
-                  },
-                ),
-              ),
-            ],
-          ),
-        ],
       ),
     );
   }
@@ -854,27 +548,477 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
     bool isBold = false,
   }) {
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Text(
+              title,
+              style: TextStyle(
+                fontSize: 13,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
+              ),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Flexible(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: isBold ? FontWeight.w700 : FontWeight.w600,
+                color: isBold
+                    ? (isDark ? const Color(0xFF5EA2E0) : AppColors.primary)
+                    : (isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CircleIconButton extends StatelessWidget {
+  const _CircleIconButton({required this.icon, required this.onTap});
+  final IconData icon;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Material(
+      color: Colors.black.withOpacity(0.35),
+      shape: const CircleBorder(),
+      child: InkWell(
+        customBorder: const CircleBorder(),
+        onTap: onTap,
+        child: SizedBox(
+          width: 42,
+          height: 42,
+          child: Icon(icon, color: Colors.white, size: 20),
+        ),
+      ),
+    );
+  }
+}
+
+class _MemberCard extends StatelessWidget {
+  const _MemberCard({
+    required this.isDark,
+    required this.index,
+    required this.namaController,
+    required this.alamatController,
+    required this.tanggalLahirController,
+    required this.genderController,
+    required this.identitasController,
+    required this.fotoIdentitas,
+    required this.onPickDate,
+    required this.onPickImage,
+    required this.onGenderChanged,
+  });
+
+  final bool isDark;
+  final int index;
+  final TextEditingController namaController;
+  final TextEditingController alamatController;
+  final TextEditingController tanggalLahirController;
+  final TextEditingController genderController;
+  final TextEditingController identitasController;
+  final File? fotoIdentitas;
+  final VoidCallback onPickDate;
+  final VoidCallback onPickImage;
+  final ValueChanged<String> onGenderChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final title = index == 0 ? 'Data ketua kelompok' : 'Data anggota #$index';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+        boxShadow: isDark ? null : AppShadows.soft(Colors.black),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Container(
+                width: 36,
+                height: 36,
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.primary.withOpacity(0.18)
+                      : AppColors.primaryContainer,
+                  borderRadius: BorderRadius.circular(10),
+                ),
+                child: Icon(
+                  index == 0 ? LucideIcons.userCircle2 : LucideIcons.user,
+                  size: 18,
+                  color: isDark ? const Color(0xFF5EA2E0) : AppColors.primary,
+                ),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 15,
+                    fontWeight: FontWeight.w700,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
+                  ),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 18),
+          _LabeledField(
+            label: 'Nama lengkap',
+            isDark: isDark,
+            child: TextFormField(
+              controller: namaController,
+              validator: (val) =>
+                  val == null || val.isEmpty ? 'Nama wajib diisi' : null,
+              decoration: const InputDecoration(
+                hintText: 'Masukkan nama lengkap',
+                prefixIcon: Icon(LucideIcons.user, size: 20),
+              ),
+            ),
+          ),
+          _LabeledField(
+            label: 'Alamat',
+            isDark: isDark,
+            child: TextFormField(
+              controller: alamatController,
+              maxLines: 2,
+              validator: (val) =>
+                  val == null || val.isEmpty ? 'Alamat wajib diisi' : null,
+              decoration: const InputDecoration(
+                hintText: 'Masukkan alamat lengkap dan kota asal',
+                prefixIcon: Icon(LucideIcons.mapPin, size: 20),
+              ),
+            ),
+          ),
+          _LabeledField(
+            label: 'Tanggal lahir',
+            isDark: isDark,
+            child: TextFormField(
+              controller: tanggalLahirController,
+              readOnly: true,
+              onTap: onPickDate,
+              validator: (val) => val == null || val.isEmpty
+                  ? 'Tanggal lahir belum dipilih'
+                  : null,
+              decoration: const InputDecoration(
+                hintText: 'Pilih tanggal lahir',
+                prefixIcon: Icon(LucideIcons.calendar, size: 20),
+                suffixIcon: Icon(LucideIcons.chevronDown, size: 18),
+              ),
+            ),
+          ),
+          _LabeledField(
+            label: 'Jenis kelamin',
+            isDark: isDark,
+            child: Row(
+              children: [
+                Expanded(
+                  child: _GenderOption(
+                    isDark: isDark,
+                    label: 'Laki-laki',
+                    selected: genderController.text == 'L',
+                    onTap: () => onGenderChanged('L'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: _GenderOption(
+                    isDark: isDark,
+                    label: 'Perempuan',
+                    selected: genderController.text == 'P',
+                    onTap: () => onGenderChanged('P'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          _LabeledField(
+            label: 'Nomor identitas',
+            isDark: isDark,
+            child: TextFormField(
+              controller: identitasController,
+              maxLength: 16,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              validator: (val) {
+                if (val == null || val.isEmpty) {
+                  return 'Nomor identitas wajib diisi';
+                }
+                if (val.length < 12) {
+                  return 'Nomor identitas minimal 12-16 digit';
+                }
+                return null;
+              },
+              decoration: const InputDecoration(
+                hintText: 'NIK KTP / kartu pelajar (16 digit)',
+                prefixIcon: Icon(LucideIcons.creditCard, size: 20),
+                counterText: '',
+              ),
+            ),
+          ),
+          Text(
+            'Foto identitas',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          InkWell(
+            onTap: onPickImage,
+            borderRadius: AppRadius.mdRadius,
+            child: Container(
+              height: 140,
+              width: double.infinity,
+              decoration: BoxDecoration(
+                color: isDark ? AppColors.darkFieldFill : AppColors.fieldFill,
+                borderRadius: AppRadius.mdRadius,
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.border,
+                ),
+              ),
+              child: fotoIdentitas != null
+                  ? ClipRRect(
+                      borderRadius: AppRadius.mdRadius,
+                      child: Stack(
+                        fit: StackFit.expand,
+                        children: [
+                          kIsWeb
+                              ? Image.network(
+                                  fotoIdentitas!.path,
+                                  fit: BoxFit.cover,
+                                )
+                              : Image.file(
+                                  File(fotoIdentitas!.path),
+                                  fit: BoxFit.cover,
+                                ),
+                          Positioned(
+                            right: 10,
+                            bottom: 10,
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 6,
+                              ),
+                              decoration: BoxDecoration(
+                                color: Colors.black.withOpacity(0.55),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    LucideIcons.upload,
+                                    size: 14,
+                                    color: Colors.white,
+                                  ),
+                                  SizedBox(width: 6),
+                                  Text(
+                                    'Ganti foto',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  : Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          LucideIcons.imagePlus,
+                          size: 28,
+                          color: isDark
+                              ? AppColors.darkTextMuted
+                              : AppColors.textMuted,
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          'Upload foto KTP / kartu pelajar',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w600,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Text(
+                          'Pastikan foto jelas dan terbaca',
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: isDark
+                                ? AppColors.darkTextMuted
+                                : AppColors.textMuted,
+                          ),
+                        ),
+                      ],
+                    ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _LabeledField extends StatelessWidget {
+  const _LabeledField({
+    required this.label,
+    required this.isDark,
+    required this.child,
+  });
+
+  final String label;
+  final bool isDark;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          child,
+        ],
+      ),
+    );
+  }
+}
+
+class _GenderOption extends StatelessWidget {
+  const _GenderOption({
+    required this.isDark,
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final bool isDark;
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final activeColor = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.mdRadius,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 160),
+        padding: const EdgeInsets.symmetric(vertical: 13, horizontal: 12),
+        decoration: BoxDecoration(
+          color: selected
+              ? activeColor.withOpacity(isDark ? 0.2 : 0.1)
+              : (isDark ? AppColors.darkFieldFill : AppColors.fieldFill),
+          borderRadius: AppRadius.mdRadius,
+          border: Border.all(
+            color: selected
+                ? activeColor
+                : (isDark ? AppColors.darkBorder : Colors.transparent),
+            width: selected ? 1.4 : 1,
+          ),
+        ),
+        child: Center(
+          child: Text(
+            label,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: selected
+                  ? activeColor
+                  : (isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _SheetSection extends StatelessWidget {
+  const _SheetSection({
+    required this.isDark,
+    required this.title,
+    required this.child,
+  });
+
+  final bool isDark;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceMuted : AppColors.surfaceMuted,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
             title,
             style: TextStyle(
-              fontSize: 12,
-              color: isDark ? Colors.grey[400] : Colors.grey[700],
+              fontSize: 13,
+              fontWeight: FontWeight.w700,
+              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
             ),
           ),
-          Text(
-            value,
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: isBold ? FontWeight.bold : FontWeight.normal,
-              color: isBold
-                  ? (isDark ? const Color(0xFF6A93D4) : const Color(0xFF2F4B7C))
-                  : (isDark ? Colors.white : Colors.black87),
-            ),
-          ),
+          const SizedBox(height: 10),
+          child,
         ],
       ),
     );

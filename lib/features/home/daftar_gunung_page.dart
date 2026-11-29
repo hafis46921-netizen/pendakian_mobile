@@ -1,10 +1,14 @@
+import 'dart:convert';
+
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
 import 'package:shared_preferences/shared_preferences.dart';
-import '../ticket/pencarian_basecamp_page.dart';
+
 import '../../api_config.dart';
 import '../../services/recommendation_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/image_helper.dart';
+import '../ticket/pencarian_basecamp_page.dart';
 
 class DaftarGunungPage extends StatefulWidget {
   const DaftarGunungPage({super.key});
@@ -16,8 +20,7 @@ class DaftarGunungPage extends StatefulWidget {
 class _DaftarGunungPageState extends State<DaftarGunungPage> {
   List<dynamic> semuaGunungApi = [];
   List<dynamic> gunungTerfilter = [];
-  List<dynamic> rekomendasiSaran =
-      []; // Menyimpan list rekomendasi saat mengetik
+  List<dynamic> rekomendasiSaran = [];
   final TextEditingController _searchController = TextEditingController();
   String queryPencarian = "";
   bool isLoading = true;
@@ -135,8 +138,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
           .get(Uri.parse("${ApiConfig.baseUrl}/user/gunungs"))
           .timeout(const Duration(seconds: 15));
 
-      print("STATUS GUNUNG = ${response.statusCode}");
-      print("BODY GUNUNG = ${response.body}");
+      debugPrint("STATUS GUNUNG = ${response.statusCode}");
 
       if (response.statusCode == 200) {
         final decodedData = jsonDecode(response.body);
@@ -148,6 +150,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
           dataHasil = decodedData['data']['data'];
         }
 
+        if (!mounted) return;
         setState(() {
           semuaGunungApi = dataHasil;
           _applyFilter(queryPencarian);
@@ -160,6 +163,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
       debugPrint("Koneksi API Daftar Gunung Gagal: $e");
     }
 
+    if (!mounted) return;
     setState(() {
       semuaGunungApi = [];
       gunungTerfilter = [];
@@ -172,9 +176,8 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
       _applyFilter(query);
 
       if (query.isEmpty) {
-        rekomendasiSaran = []; // Kosongkan jika kolom pencarian kosong
+        rekomendasiSaran = [];
       } else {
-        // Ambil maksimal 3-4 gunung sebagai "Rekomendasi Cepat" di bawah search bar
         rekomendasiSaran = semuaGunungApi
             .where(
               (gunung) => gunung['nama'].toString().toLowerCase().contains(
@@ -185,144 +188,6 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
             .toList();
       }
     });
-  }
-
-  Widget _buildRecommendationBanner(bool isDark, Color cardColor) {
-    if (!_isLoggedIn) {
-      return Container(
-        width: double.infinity,
-        margin: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: const Color(0xFF2F4B7C).withOpacity(isDark ? 0.25 : 0.08),
-          borderRadius: BorderRadius.circular(10),
-        ),
-        child: Row(
-          children: [
-            const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF2F4B7C)),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(
-                "Login untuk melihat rekomendasi gunung yang dipersonalisasi.",
-                style: TextStyle(
-                  fontSize: 11.5,
-                  color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
-                ),
-              ),
-            ),
-          ],
-        ),
-      );
-    }
-
-    final String text;
-    if (_isLoadingRekomendasi) {
-      text = "Menyiapkan rekomendasi AI...";
-    } else if (_visibleRecommendedCount > 0) {
-      text =
-          "$_visibleRecommendedCount gunung dipersonalisasi untukmu, ditandai dengan badge Rekomendasi AI.";
-    } else {
-      return const SizedBox.shrink();
-    }
-
-    return Padding(
-      padding: const EdgeInsets.only(left: 16, right: 16, bottom: 8),
-      child: Row(
-        children: [
-          if (_isLoadingRekomendasi)
-            const SizedBox(
-              width: 14,
-              height: 14,
-              child: CircularProgressIndicator(strokeWidth: 2),
-            )
-          else
-            const Icon(Icons.auto_awesome, size: 16, color: Color(0xFF2F4B7C)),
-          const SizedBox(width: 8),
-          Expanded(
-            child: Text(
-              text,
-              style: TextStyle(
-                fontSize: 11.5,
-                color: isDark ? Colors.grey[400] : const Color(0xFF2F4B7C),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildAiBadge(dynamic rec, bool isDark) {
-    final score = rec is Map ? rec['score'] : null;
-    final matchScore = score is num ? (score * 100).round() : null;
-    final reason = rec is Map ? rec['reason']?.toString() : null;
-
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Row(
-          children: [
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 3),
-              decoration: BoxDecoration(
-                color: const Color(0xFF2F4B7C).withOpacity(isDark ? 0.35 : 0.1),
-                borderRadius: BorderRadius.circular(6),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  const Icon(
-                    Icons.auto_awesome,
-                    size: 10,
-                    color: Color(0xFF2F4B7C),
-                  ),
-                  const SizedBox(width: 3),
-                  const Text(
-                    "Rekomendasi AI",
-                    style: TextStyle(
-                      fontSize: 9,
-                      fontWeight: FontWeight.bold,
-                      color: Color(0xFF2F4B7C),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            if (matchScore != null) ...[
-              const SizedBox(width: 6),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
-                decoration: BoxDecoration(
-                  color: const Color(0xFFF3E03B),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  "$matchScore% cocok",
-                  style: const TextStyle(
-                    fontSize: 9,
-                    fontWeight: FontWeight.bold,
-                    color: Color(0xFF2F4B7C),
-                  ),
-                ),
-              ),
-            ],
-          ],
-        ),
-        if (reason != null && reason.isNotEmpty) ...[
-          const SizedBox(height: 4),
-          Text(
-            reason,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 10.5,
-              height: 1.3,
-              color: isDark ? Colors.grey[400] : Colors.grey[600],
-            ),
-          ),
-        ],
-      ],
-    );
   }
 
   void _openGunungWithEvent(dynamic gunung) {
@@ -352,363 +217,584 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    // Pola warna khas iOS Sistem Gray & Backgrounds
-    final iosBgColor = isDark
-        ? const Color(0xFF000000)
-        : const Color(0xFFF2F2F7);
-    final iosCardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-    final iosSearchColor = isDark
-        ? const Color(0xFF2C2C2E)
-        : const Color(0xFF767680).withOpacity(0.12);
-    final iosDividerColor = isDark
-        ? const Color(0xFF38383A)
-        : const Color(0xFFE5E5EA);
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.textMuted;
+    final primary = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
 
     return Scaffold(
-      backgroundColor: iosBgColor,
+      backgroundColor: bg,
       appBar: AppBar(
-        title: const Text(
-          "Daftar Gunung",
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
+        elevation: 0,
+        centerTitle: false,
+        title: Text(
+          'Daftar Gunung',
           style: TextStyle(
-            fontWeight: FontWeight.w600,
-            fontSize: 17,
-            letterSpacing: -0.41, // Karakteristik font San Francisco iOS
+            fontWeight: FontWeight.w700,
+            fontSize: 22,
+            letterSpacing: -0.3,
+            color: textPrimary,
           ),
         ),
-        centerTitle: true,
-        backgroundColor: iosCardColor,
-        foregroundColor: isDark ? Colors.white : Colors.black,
-        elevation: 0,
         actions: [
           if (_isLoggedIn)
-            _isRefreshingRekomendasi
-                ? const Padding(
-                    padding: EdgeInsets.symmetric(horizontal: 14),
-                    child: Center(
-                      child: SizedBox(
-                        width: 18,
-                        height: 18,
-                        child: CircularProgressIndicator(strokeWidth: 2),
+            Padding(
+              padding: const EdgeInsets.only(right: 8),
+              child: _isRefreshingRekomendasi
+                  ? SizedBox(
+                      width: 44,
+                      height: 44,
+                      child: Center(
+                        child: SizedBox(
+                          width: 20,
+                          height: 20,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2.2,
+                            color: primary,
+                          ),
+                        ),
                       ),
+                    )
+                  : IconButton(
+                      tooltip: 'Perbarui rekomendasi',
+                      onPressed: () => fetchRekomendasi(refresh: true),
+                      icon: Icon(Icons.refresh_rounded, color: textSecondary),
                     ),
-                  )
-                : IconButton(
-                    tooltip: "Perbarui rekomendasi",
-                    icon: const Icon(Icons.refresh_rounded),
-                    onPressed: () => fetchRekomendasi(refresh: true),
-                  ),
+            ),
         ],
-        // Garis batas tipis di bawah AppBar khas iOS
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(0.5),
-          child: Container(color: iosDividerColor, height: 0.5),
-        ),
       ),
       body: Column(
         children: [
-          // Search Bar Bergaya Cupertino / iOS
           Padding(
-            padding: const EdgeInsets.symmetric(
-              horizontal: 16.0,
-              vertical: 12.0,
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              4,
+              AppSpacing.page,
+              12,
             ),
             child: TextField(
               controller: _searchController,
               onChanged: filterGunung,
-              style: TextStyle(
-                fontSize: 16,
-                color: isDark ? Colors.white : Colors.black,
-              ),
+              style: TextStyle(fontSize: 15, color: textPrimary),
               decoration: InputDecoration(
-                hintText: "Cari gunung...",
-                hintStyle: TextStyle(
-                  color: isDark
-                      ? Colors.grey[500]
-                      : const Color(0xFF3C3C43).withOpacity(0.6),
-                  fontSize: 16,
-                ),
+                hintText: 'Cari gunung tujuanmu...',
+                hintStyle: TextStyle(color: textMuted, fontSize: 14),
                 prefixIcon: Icon(
-                  Icons.search,
-                  color: isDark
-                      ? Colors.grey[500]
-                      : const Color(0xFF3C3C43).withOpacity(0.6),
-                  size: 20,
+                  Icons.search_rounded,
+                  color: textMuted,
+                  size: 22,
                 ),
                 suffixIcon: queryPencarian.isNotEmpty
-                    ? GestureDetector(
-                        onTap: () {
+                    ? IconButton(
+                        onPressed: () {
                           _searchController.clear();
-                          filterGunung("");
+                          filterGunung('');
                         },
-                        child: Icon(
-                          Icons.cancel, // Menggunakan icon silang penuh ala iOS
-                          color: isDark ? Colors.grey[400] : Colors.grey[500],
-                          size: 18,
+                        icon: Icon(
+                          Icons.close_rounded,
+                          color: textMuted,
+                          size: 20,
                         ),
                       )
                     : null,
                 filled: true,
-                fillColor: iosSearchColor,
-                contentPadding: const EdgeInsets.symmetric(vertical: 10),
+                fillColor: surface,
+                contentPadding: const EdgeInsets.symmetric(
+                  horizontal: 16,
+                  vertical: 14,
+                ),
                 border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(
-                    10,
-                  ), // Sudut melengkung halus persegi khas iOS
-                  borderSide: BorderSide.none,
+                  borderRadius: AppRadius.mdRadius,
+                  borderSide: BorderSide(color: border),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: AppRadius.mdRadius,
+                  borderSide: BorderSide(color: border),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: AppRadius.mdRadius,
+                  borderSide: BorderSide(color: primary, width: 1.4),
                 ),
               ),
             ),
           ),
-
-          _buildRecommendationBanner(isDark, iosCardColor),
-
-          // Panel Rekomendasi Instan / Suggestion Box bergaya iOS Menu
+          _buildRecommendationBanner(
+            isDark: isDark,
+            surface: surface,
+            border: border,
+            textSecondary: textSecondary,
+            primary: primary,
+          ),
           if (rekomendasiSaran.isNotEmpty)
-            Container(
-              // GANTI INI:
-              // margin: const EdgeInsets.symmetric(horizontal: 16, bottom: 12),
-
-              // MENJADI INI:
-              margin: const EdgeInsets.only(left: 16, right: 16, bottom: 12),
-              decoration: BoxDecoration(
-                color: iosCardColor,
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: iosDividerColor, width: 0.5),
-              ),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(12.0),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.star_rounded,
-                          size: 16,
-                          color: Colors.amber,
-                        ),
-                        const SizedBox(width: 6),
-                        Text(
-                          "Rekomendasi untukmu:",
-                          style: TextStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w600,
-                            color: isDark ? Colors.grey[400] : Colors.grey[600],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  Container(color: iosDividerColor, height: 0.5),
-                  ...rekomendasiSaran.map((gunungSaran) {
-                    return Column(
-                      children: [
-                        ListTile(
-                          dense: true,
-                          contentPadding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 2,
-                          ),
-                          leading: const Icon(
-                            Icons.location_on_outlined,
-                            size: 18,
-                            color: Colors.blueAccent,
-                          ),
-                          title: Text(
-                            gunungSaran['nama'] ?? "",
-                            style: const TextStyle(
-                              fontWeight: FontWeight.w500,
-                              fontSize: 14,
-                            ),
-                          ),
-                          trailing: Icon(
-                            Icons.arrow_forward_ios,
-                            size: 12,
-                            color: Colors.grey[400],
-                          ),
-                          onTap: () {
-                            setState(() {
-                              _searchController.text = gunungSaran['nama'];
-                              filterGunung(gunungSaran['nama']);
-                              rekomendasiSaran = [];
-                            });
-
-                            _openGunungWithEvent(gunungSaran);
-                          },
-                        ),
-                        if (gunungSaran != rekomendasiSaran.last)
-                          Padding(
-                            padding: const EdgeInsets.only(left: 50.0),
-                            child: Container(
-                              color: iosDividerColor,
-                              height: 0.5,
-                            ),
-                          ),
-                      ],
-                    );
-                  }),
-                ],
-              ),
+            _buildSuggestionBox(
+              isDark: isDark,
+              surface: surface,
+              border: border,
+              textPrimary: textPrimary,
+              textSecondary: textSecondary,
+              primary: primary,
             ),
-
-          // Daftar Utama Gunung
           Expanded(
             child: isLoading
-                ? const Center(
-                    child: CircularProgressIndicator.adaptive(),
-                  ) // Menggunakan loading bawaan sistem (iOS spinner jika di iPhone)
+                ? Center(child: CircularProgressIndicator(color: primary))
                 : gunungTerfilter.isNotEmpty
                 ? ListView.builder(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
+                    padding: const EdgeInsets.fromLTRB(
+                      AppSpacing.page,
+                      4,
+                      AppSpacing.page,
+                      24,
                     ),
                     itemCount: gunungTerfilter.length,
                     itemBuilder: (context, index) {
                       final gunung = gunungTerfilter[index];
-                      String nama = gunung['nama'] ?? "Gunung";
-                      String lokasi = gunung['lokasi'] ?? "Tidak Diketahui";
-                      dynamic fotoRaw = gunung['foto_utama'];
-                      final rec = _recFor(gunung);
-
-                      return Container(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        decoration: BoxDecoration(
-                          color: iosCardColor,
-                          borderRadius: BorderRadius.circular(
-                            14,
-                          ), // Sudut card lebih halus
-                          boxShadow: [
-                            BoxShadow(
-                              color: Colors.black.withOpacity(
-                                isDark ? 0.3 : 0.04,
-                              ),
-                              blurRadius: 12,
-                              offset: const Offset(
-                                0,
-                                4,
-                              ), // Bayangan halus menyebar ke bawah
-                            ),
-                          ],
-                        ),
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () => _openGunungWithEvent(gunung),
-                          child: Row(
-                            children: [
-                              // Wadah Gambar Terpotong Presisi
-                              SizedBox(
-                                width: 100,
-                                height: 148,
-                                child:
-                                    (fotoRaw == null ||
-                                        fotoRaw.toString().isEmpty)
-                                    ? Image.asset(
-                                        "assets/images/puncak_ciremai.jpg",
-                                        fit: BoxFit.cover,
-                                      )
-                                    : fotoRaw.toString().startsWith('assets/')
-                                    ? Image.asset(
-                                        fotoRaw.toString(),
-                                        fit: BoxFit.cover,
-                                      )
-                                    : Image.network(
-                                        "${ApiConfig.baseUrl.replaceAll('/api', '')}/storage/$fotoRaw",
-                                        fit: BoxFit.cover,
-                                        errorBuilder: (context, e, s) =>
-                                            Container(
-                                              color: isDark
-                                                  ? Colors.grey[800]
-                                                  : Colors.grey[200],
-                                              child: Icon(
-                                                Icons.image,
-                                                color: Colors.grey[400],
-                                              ),
-                                            ),
-                                      ),
-                              ),
-
-                              // Detail Informasi Khas Premium iOS Layout
-                              Expanded(
-                                child: Padding(
-                                  padding: const EdgeInsets.all(14.0),
-                                  child: Column(
-                                    crossAxisAlignment:
-                                        CrossAxisAlignment.start,
-                                    mainAxisAlignment: MainAxisAlignment.center,
-                                    children: [
-                                      Text(
-                                        nama,
-                                        style: TextStyle(
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 15,
-                                          color: isDark
-                                              ? Colors.white
-                                              : const Color(0xFF1C1C1E),
-                                          letterSpacing: -0.24,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                      const SizedBox(height: 6),
-                                      Row(
-                                        children: [
-                                          Icon(
-                                            Icons.location_on,
-                                            size: 13,
-                                            color: Colors.grey[400],
-                                          ),
-                                          const SizedBox(width: 4),
-                                          Expanded(
-                                            child: Text(
-                                              lokasi,
-                                              style: TextStyle(
-                                                fontSize: 13,
-                                                color: isDark
-                                                    ? Colors.grey[400]
-                                                    : const Color(0xFF8E8E93),
-                                              ),
-                                              maxLines: 1,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                      if (rec != null) ...[
-                                        const SizedBox(height: 8),
-                                        _buildAiBadge(rec, isDark),
-                                      ],
-                                    ],
-                                  ),
-                                ),
-                              ),
-
-                              // Chevron panah tipis penunjuk jalan masuk
-                              Padding(
-                                padding: const EdgeInsets.only(right: 16.0),
-                                child: Icon(
-                                  Icons.arrow_forward_ios,
-                                  size: 13,
-                                  color: isDark
-                                      ? Colors.grey[600]
-                                      : const Color(0xFFC7C7CC),
-                                ),
-                              ),
-                            ],
-                          ),
-                        ),
+                      return _buildGunungCard(
+                        gunung: gunung,
+                        isDark: isDark,
+                        surface: surface,
+                        border: border,
+                        textPrimary: textPrimary,
+                        textSecondary: textSecondary,
+                        textMuted: textMuted,
+                        primary: primary,
                       );
                     },
                   )
-                : Center(
-                    child: Text(
-                      "Gunung tidak ditemukan",
-                      style: TextStyle(color: Colors.grey[500], fontSize: 15),
-                    ),
-                  ),
+                : _buildEmptyState(textSecondary),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRecommendationBanner({
+    required bool isDark,
+    required Color surface,
+    required Color border,
+    required Color textSecondary,
+    required Color primary,
+  }) {
+    if (!_isLoggedIn) {
+      return Container(
+        width: double.infinity,
+        margin: const EdgeInsets.fromLTRB(
+          AppSpacing.page,
+          0,
+          AppSpacing.page,
+          12,
+        ),
+        padding: const EdgeInsets.all(12),
+        decoration: BoxDecoration(
+          color: isDark
+              ? AppColors.darkSurfaceMuted
+              : AppColors.primaryContainer.withOpacity(0.45),
+          borderRadius: AppRadius.mdRadius,
+          border: Border.all(
+            color: isDark ? AppColors.darkBorder : AppColors.primaryContainer,
+          ),
+        ),
+        child: Row(
+          children: [
+            Icon(Icons.auto_awesome_rounded, size: 18, color: primary),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                'Login untuk melihat rekomendasi gunung yang dipersonalisasi.',
+                style: TextStyle(
+                  fontSize: 12.5,
+                  height: 1.4,
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.primary,
+                  fontWeight: FontWeight.w500,
+                ),
+              ),
+            ),
+          ],
+        ),
+      );
+    }
+
+    final String text;
+    if (_isLoadingRekomendasi) {
+      text = 'Menyiapkan rekomendasi AI untukmu...';
+    } else if (_visibleRecommendedCount > 0) {
+      text =
+          '$_visibleRecommendedCount gunung dipersonalisasi untukmu, ditandai dengan badge Rekomendasi AI.';
+    } else {
+      return const SizedBox.shrink();
+    }
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        0,
+        AppSpacing.page,
+        12,
+      ),
+      child: Row(
+        children: [
+          if (_isLoadingRekomendasi)
+            SizedBox(
+              width: 16,
+              height: 16,
+              child: CircularProgressIndicator(strokeWidth: 2, color: primary),
+            )
+          else
+            Icon(Icons.auto_awesome_rounded, size: 18, color: primary),
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 12.5,
+                height: 1.4,
+                color: textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSuggestionBox({
+    required bool isDark,
+    required Color surface,
+    required Color border,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color primary,
+  }) {
+    return Container(
+      margin: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        0,
+        AppSpacing.page,
+        12,
+      ),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(14, 12, 14, 10),
+            child: Row(
+              children: [
+                Icon(
+                  Icons.auto_awesome_rounded,
+                  size: 16,
+                  color: AppColors.accent,
+                ),
+                const SizedBox(width: 8),
+                Text(
+                  'Rekomendasi pencarian',
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w700,
+                    color: textSecondary,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Divider(height: 1, color: border),
+          ...rekomendasiSaran.map((gunungSaran) {
+            final isLast = gunungSaran == rekomendasiSaran.last;
+            return Column(
+              children: [
+                InkWell(
+                  onTap: () {
+                    setState(() {
+                      _searchController.text = gunungSaran['nama'] ?? '';
+                      filterGunung(gunungSaran['nama'] ?? '');
+                      rekomendasiSaran = [];
+                    });
+                    _openGunungWithEvent(gunungSaran);
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 14,
+                      vertical: 12,
+                    ),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 32,
+                          height: 32,
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkSurfaceMuted
+                                : AppColors.primaryContainer.withOpacity(0.5),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            Icons.terrain_rounded,
+                            size: 18,
+                            color: primary,
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Text(
+                            gunungSaran['nama']?.toString() ?? '',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w600,
+                              fontSize: 14,
+                              color: textPrimary,
+                            ),
+                          ),
+                        ),
+                        Icon(
+                          Icons.north_east_rounded,
+                          size: 16,
+                          color: textSecondary,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+                if (!isLast) Divider(height: 1, indent: 58, color: border),
+              ],
+            );
+          }),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGunungCard({
+    required dynamic gunung,
+    required bool isDark,
+    required Color surface,
+    required Color border,
+    required Color textPrimary,
+    required Color textSecondary,
+    required Color textMuted,
+    required Color primary,
+  }) {
+    final nama = gunung['nama']?.toString() ?? 'Gunung';
+    final lokasi = gunung['lokasi']?.toString() ?? 'Lokasi tidak diketahui';
+    final fotoRaw = gunung['foto_utama'];
+    final rec = _recFor(gunung);
+
+    return Container(
+      margin: const EdgeInsets.only(bottom: 14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.xlRadius,
+        border: Border.all(color: border),
+        boxShadow: isDark ? null : AppShadows.soft(Colors.black),
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: Material(
+        color: Colors.transparent,
+        child: InkWell(
+          onTap: () => _openGunungWithEvent(gunung),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              SizedBox(
+                width: 112,
+                height: 140,
+                child: AppNetworkImage(raw: fotoRaw, fit: BoxFit.cover),
+              ),
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.all(14),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        nama,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 16,
+                          color: textPrimary,
+                          letterSpacing: -0.2,
+                        ),
+                      ),
+                      const SizedBox(height: 6),
+                      Row(
+                        children: [
+                          Icon(
+                            Icons.location_on_outlined,
+                            size: 15,
+                            color: textMuted,
+                          ),
+                          const SizedBox(width: 4),
+                          Expanded(
+                            child: Text(
+                              lokasi,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: TextStyle(
+                                fontSize: 13,
+                                color: textSecondary,
+                                height: 1.3,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (rec != null) ...[
+                        const SizedBox(height: 10),
+                        _buildAiBadge(rec, isDark, primary),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+              Padding(
+                padding: const EdgeInsets.only(top: 58, right: 12),
+                child: Icon(
+                  Icons.chevron_right_rounded,
+                  size: 22,
+                  color: textMuted,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildAiBadge(dynamic rec, bool isDark, Color primary) {
+    final score = rec is Map ? rec['score'] : null;
+    final matchScore = score is num ? (score * 100).round() : null;
+    final reason = rec is Map ? rec['reason']?.toString() : null;
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Wrap(
+          spacing: 6,
+          runSpacing: 6,
+          children: [
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.primary.withOpacity(0.18)
+                    : AppColors.primaryContainer,
+                borderRadius: BorderRadius.circular(AppRadius.pill),
+                border: Border.all(
+                  color: primary.withOpacity(isDark ? 0.25 : 0.08),
+                ),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.auto_awesome_rounded, size: 12, color: primary),
+                  const SizedBox(width: 4),
+                  Text(
+                    'Rekomendasi AI',
+                    style: TextStyle(
+                      fontSize: 10.5,
+                      fontWeight: FontWeight.w700,
+                      color: primary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            if (matchScore != null)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                decoration: BoxDecoration(
+                  color: isDark
+                      ? AppColors.accent.withOpacity(0.18)
+                      : AppColors.accentSoft,
+                  borderRadius: BorderRadius.circular(AppRadius.pill),
+                ),
+                child: Text(
+                  '$matchScore% cocok',
+                  style: TextStyle(
+                    fontSize: 10.5,
+                    fontWeight: FontWeight.w700,
+                    color: isDark ? AppColors.accent : const Color(0xFFB45309),
+                  ),
+                ),
+              ),
+          ],
+        ),
+        if (reason != null && reason.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text(
+            reason,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
+            style: TextStyle(
+              fontSize: 11.5,
+              height: 1.35,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+
+  Widget _buildEmptyState(Color textSecondary) {
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(32),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 72,
+              height: 72,
+              decoration: BoxDecoration(
+                color: AppColors.primary.withOpacity(0.08),
+                shape: BoxShape.circle,
+              ),
+              child: const Icon(
+                Icons.terrain_rounded,
+                size: 34,
+                color: AppColors.primary,
+              ),
+            ),
+            const SizedBox(height: 16),
+            Text(
+              'Gunung tidak ditemukan',
+              style: TextStyle(
+                fontSize: 16,
+                fontWeight: FontWeight.w700,
+                color: textSecondary,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Coba kata kunci lain untuk menemukan gunung tujuanmu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 13,
+                color: textSecondary.withOpacity(0.8),
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
       ),
     );
   }

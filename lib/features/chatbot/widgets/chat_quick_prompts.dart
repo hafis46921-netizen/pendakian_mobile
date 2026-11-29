@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 
+import '../../../theme/app_theme.dart';
+
 class ChatQuickPrompts extends StatelessWidget {
   final void Function(String prompt) onSelected;
 
@@ -26,50 +28,69 @@ class ChatQuickPrompts extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.textMuted;
+
     return Column(
       children: _prompts.map((p) {
         return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: InkWell(
-            borderRadius: BorderRadius.circular(16),
-            onTap: () => onSelected(p.prompt),
-            child: Ink(
-              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
-              decoration: BoxDecoration(
-                color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
-                borderRadius: BorderRadius.circular(16),
-                border: Border.all(
-                  color: isDark ? Colors.white10 : const Color(0xFFE3E8F2),
+          padding: const EdgeInsets.only(bottom: AppSpacing.md),
+          child: Material(
+            color: surface,
+            borderRadius: AppRadius.lgRadius,
+            child: InkWell(
+              borderRadius: AppRadius.lgRadius,
+              onTap: () => onSelected(p.prompt),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 14,
                 ),
-              ),
-              child: Row(
-                children: [
-                  Container(
-                    width: 36,
-                    height: 36,
-                    decoration: BoxDecoration(
-                      color: const Color(0xFF2F4B7C).withValues(alpha: isDark ? 0.22 : 0.1),
-                      borderRadius: BorderRadius.circular(10),
-                    ),
-                    child: Icon(p.icon, size: 20, color: const Color(0xFF2F4B7C)),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Text(
-                      p.text,
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? Colors.white : const Color(0xFF243B53),
+                decoration: BoxDecoration(
+                  borderRadius: AppRadius.lgRadius,
+                  border: Border.all(color: border),
+                ),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 38,
+                      height: 38,
+                      decoration: BoxDecoration(
+                        color: AppColors.primary.withOpacity(
+                          isDark ? 0.2 : 0.08,
+                        ),
+                        borderRadius: BorderRadius.circular(AppRadius.sm),
+                      ),
+                      child: Icon(
+                        p.icon,
+                        size: 20,
+                        color: isDark
+                            ? const Color(0xFF93C5FD)
+                            : AppColors.primary,
                       ),
                     ),
-                  ),
-                  Icon(
-                    Icons.arrow_forward_ios_rounded,
-                    size: 14,
-                    color: isDark ? Colors.grey[500] : Colors.grey[400],
-                  ),
-                ],
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Text(
+                        p.text,
+                        style: TextStyle(
+                          fontSize: 14,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                    ),
+                    Icon(
+                      Icons.arrow_forward_ios_rounded,
+                      size: 14,
+                      color: textMuted,
+                    ),
+                  ],
+                ),
               ),
             ),
           ),

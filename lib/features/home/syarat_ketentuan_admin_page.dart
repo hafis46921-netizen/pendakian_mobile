@@ -1,5 +1,8 @@
 import 'package:flutter/material.dart';
 
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
+
 /// Halaman persetujuan syarat & ketentuan sebelum mengirim pengajuan
 /// Admin Gunung. Mengembalikan `true` lewat Navigator.pop jika user setuju.
 class SyaratKetentuanAdminPage extends StatefulWidget {
@@ -26,68 +29,82 @@ class _SyaratKetentuanAdminPageState extends State<SyaratKetentuanAdminPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      appBar: AppBar(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        elevation: 0,
-        title: const Text(
-          "Syarat & Ketentuan Admin",
-          style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-        ),
-      ),
+      backgroundColor: bg,
+      appBar: AppBar(title: const Text('Syarat & ketentuan admin')),
       body: SafeArea(
         child: Padding(
-          padding: const EdgeInsets.all(20),
+          padding: const EdgeInsets.all(AppSpacing.page),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                "Baca dan setujui ketentuan berikut sebelum mengirim pengajuan Admin Gunung.",
+                'Baca dan setujui ketentuan berikut sebelum mengirim pengajuan Admin Gunung.',
                 style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: isDark ? Colors.grey[400] : Colors.grey[700],
+                  fontSize: 14,
+                  height: 1.5,
+                  color: textSecondary,
                 ),
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: AppSpacing.lg),
               Expanded(
                 child: Container(
-                  padding: const EdgeInsets.all(16),
+                  padding: const EdgeInsets.all(AppSpacing.lg),
                   decoration: BoxDecoration(
-                    color: isDark ? Colors.grey[900] : Colors.grey[100],
-                    borderRadius: BorderRadius.circular(12),
+                    color: surface,
+                    borderRadius: AppRadius.lgRadius,
+                    border: Border.all(color: border),
                   ),
                   child: SingleChildScrollView(
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: List.generate(_syarat.length, (index) {
                         return Padding(
-                          padding: const EdgeInsets.only(bottom: 10),
+                          padding: EdgeInsets.only(
+                            bottom: index == _syarat.length - 1 ? 0 : 14,
+                          ),
                           child: Row(
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Text(
-                                "${index + 1}. ",
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  height: 1.5,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? Colors.grey[300]
-                                      : const Color(0xFF2F4B7C),
+                              Container(
+                                width: 28,
+                                height: 28,
+                                alignment: Alignment.center,
+                                decoration: BoxDecoration(
+                                  color: AppColors.primary.withOpacity(
+                                    isDark ? 0.18 : 0.08,
+                                  ),
+                                  borderRadius: BorderRadius.circular(8),
+                                ),
+                                child: Text(
+                                  '${index + 1}',
+                                  style: TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w700,
+                                    color: isDark
+                                        ? const Color(0xFF93C5FD)
+                                        : AppColors.primary,
+                                  ),
                                 ),
                               ),
+                              const SizedBox(width: 12),
                               Expanded(
                                 child: Text(
                                   _syarat[index],
                                   style: TextStyle(
-                                    fontSize: 12,
-                                    height: 1.5,
-                                    color: isDark
-                                        ? Colors.grey[300]
-                                        : Colors.grey[800],
+                                    fontSize: 13,
+                                    height: 1.55,
+                                    color: textPrimary,
                                   ),
                                 ),
                               ),
@@ -99,78 +116,49 @@ class _SyaratKetentuanAdminPageState extends State<SyaratKetentuanAdminPage> {
                   ),
                 ),
               ),
-              const SizedBox(height: 15),
+              const SizedBox(height: AppSpacing.lg),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
                 decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(isDark ? 0.15 : 0.1),
+                  color: AppColors.success.withOpacity(isDark ? 0.12 : 0.08),
                   border: Border.all(
-                    color: Colors.green.withOpacity(isDark ? 0.6 : 0.5),
+                    color: AppColors.success.withOpacity(isDark ? 0.35 : 0.25),
                   ),
-                  borderRadius: BorderRadius.circular(10),
+                  borderRadius: AppRadius.mdRadius,
                 ),
                 child: Row(
                   children: [
-                    Theme(
-                      data: Theme.of(context).copyWith(
-                        checkboxTheme: CheckboxThemeData(
-                          side: BorderSide(
-                            color: isDark ? Colors.green[400]! : Colors.green,
-                          ),
-                        ),
-                      ),
-                      child: Checkbox(
-                        value: _isAgreed,
-                        activeColor: Colors.green,
-                        checkColor: Colors.white,
-                        onChanged: (value) {
-                          setState(() {
-                            _isAgreed = value ?? false;
-                          });
-                        },
-                      ),
+                    Checkbox(
+                      value: _isAgreed,
+                      onChanged: (value) {
+                        setState(() {
+                          _isAgreed = value ?? false;
+                        });
+                      },
                     ),
                     Expanded(
                       child: Text(
-                        "Saya menyetujui seluruh syarat dan ketentuan pengajuan Admin Gunung.",
+                        'Saya menyetujui seluruh syarat dan ketentuan pengajuan Admin Gunung.',
                         style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? Colors.grey[300] : Colors.black87,
+                          fontSize: 12,
+                          height: 1.4,
+                          fontWeight: FontWeight.w500,
+                          color: textPrimary,
                         ),
                       ),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: ElevatedButton(
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark
-                        ? const Color(0xFF3A5A98)
-                        : const Color(0xFF2F4B7C),
-                    disabledBackgroundColor: isDark
-                        ? Colors.grey[800]
-                        : Colors.grey[300],
-                    padding: const EdgeInsets.symmetric(vertical: 15),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                  ),
-                  onPressed: _isAgreed
-                      ? () => Navigator.pop(context, true)
-                      : null,
-                  child: Text(
-                    "Setujui & Kirim Pengajuan",
-                    style: TextStyle(
-                      color: _isAgreed
-                          ? Colors.white
-                          : (isDark ? Colors.grey[600] : Colors.grey[500]),
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+              const SizedBox(height: AppSpacing.lg),
+              PrimaryButton(
+                label: 'Setujui & kirim pengajuan',
+                onPressed: _isAgreed
+                    ? () => Navigator.pop(context, true)
+                    : null,
               ),
             ],
           ),

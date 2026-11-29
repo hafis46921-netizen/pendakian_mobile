@@ -1,14 +1,19 @@
 // lib/features/ticket/history_page.dart
+import 'dart:convert';
+
+import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../../api_config.dart';
-import 'package:dio/dio.dart';
-import 'package:path_provider/path_provider.dart';
 import 'package:open_file/open_file.dart';
+import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
+
+import '../../api_config.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
+import '../../widgets/status_badge.dart';
 import '../tracking/tracking_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -107,14 +112,35 @@ class _HistoryPageState extends State<HistoryPage> {
             int parsedPrice =
                 double.tryParse(rawPrice.toString())?.toInt() ?? 0;
 
+            final rentedRaw =
+                item['alat_sewa'] ??
+                item['rented_equipments'] ??
+                item['rented_items'] ??
+                item['equipment'] ??
+                item['items'] ??
+                [];
+            final rented = rentedRaw is List
+                ? rentedRaw
+                      .map(
+                        (e) => e is Map
+                            ? Map<String, dynamic>.from(e)
+                            : {'nama': e.toString()},
+                      )
+                      .toList()
+                : <Map<String, dynamic>>[];
+
             return {
               'id': item['id'],
               'date': item['tanggal_naik'],
+              'tanggal_turun': item['tanggal_turun'],
               'status': item['status'],
               'total_price': parsedPrice,
               'basecamp': item['basecamp'] != null
                   ? item['basecamp']['nama']
                   : 'Basecamp',
+              'gunung':
+                  item['basecamp']?['gunung']?['nama'] ??
+                  item['gunung']?['nama'],
               'jumlah_pendaki': item['jumlah_pendaki'] ?? 1,
               'durasi': item['durasi_pendakian'] ?? 2,
               'order_id': item['order_id'],
@@ -125,6 +151,7 @@ class _HistoryPageState extends State<HistoryPage> {
               'checkin_at': item['checkin_at'],
               'checkout_at': item['checkout_at'],
               'basecamp_id': item['basecamp_id'],
+              'rented_equipment': rented,
             };
           }).toList();
 
@@ -171,234 +198,314 @@ class _HistoryPageState extends State<HistoryPage> {
     pendaftaranData.sort(sortLogic);
   }
 
+  BadgeTone _statusTone(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'success':
+      case 'confirmed':
+      case 'approved':
+      case 'paid':
+        return BadgeTone.success;
+      case 'checkin':
+        return BadgeTone.primary;
+      case 'completed':
+        return BadgeTone.info;
+      case 'pending':
+        return BadgeTone.warning;
+      case 'cancelled':
+      case 'rejected':
+      case 'failed':
+        return BadgeTone.danger;
+      default:
+        return BadgeTone.neutral;
+    }
+  }
+
+  String _statusLabel(String? status) {
+    switch (status?.toLowerCase()) {
+      case 'checkin':
+        return 'Check-in';
+      case 'completed':
+        return 'Selesai';
+      case 'confirmed':
+        return 'Dikonfirmasi';
+      case 'approved':
+        return 'Disetujui';
+      case 'pending':
+        return 'Menunggu';
+      case 'cancelled':
+        return 'Dibatalkan';
+      case 'rejected':
+        return 'Ditolak';
+      case 'paid':
+        return 'Lunas';
+      default:
+        return (status ?? 'Status').toString();
+    }
+  }
+
+  List<Map<String, dynamic>> _rentedEquipment(Map<String, dynamic> booking) {
+    final raw = booking['rented_equipment'];
+    if (raw is! List) return const [];
+    return raw
+        .whereType<Map>()
+        .map((e) => Map<String, dynamic>.from(e))
+        .toList();
+  }
+
+  String _equipmentName(Map<String, dynamic> item) {
+    return (item['nama'] ??
+            item['name'] ??
+            item['equipment_name'] ??
+            item['alat'] ??
+            'Alat')
+        .toString();
+  }
+
+  String _equipmentQty(Map<String, dynamic> item) {
+    final qty = item['qty'] ?? item['jumlah'] ?? item['quantity'] ?? 1;
+    return qty.toString();
+  }
+
   // Fungsi Menampilkan Tiket Detail/Struk Digital untuk Bukti
   void _tampilkanDetailTiket(Map<String, dynamic> booking, bool isDark) {
+    final canTrack =
+        booking['checkin_at'] != null && booking['checkout_at'] == null;
+    final sudahCheckin = booking['checkin_at'] != null;
+    final sudahCheckout = booking['checkout_at'] != null;
+    final kodeBooking =
+        booking['kode_booking']?.toString() ??
+        booking['order_id']?.toString() ??
+        'BOOK-${booking['id']}';
+    final status = booking['status']?.toString();
+    final rented = _rentedEquipment(booking);
+    final tanggalNaik = booking['date']?.toString() ?? '-';
+    final tanggalTurun = booking['tanggal_turun']?.toString();
+    final jadwal =
+        (tanggalTurun != null &&
+            tanggalTurun.isNotEmpty &&
+            tanggalTurun != 'null')
+        ? '$tanggalNaik - $tanggalTurun'
+        : tanggalNaik;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final mutedBg = isDark
+        ? AppColors.darkSurfaceMuted
+        : AppColors.surfaceMuted;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
       backgroundColor: Colors.transparent,
       builder: (context) {
-        final statusColor = _getStatusColor(booking['status']);
-        final canTrack =
-            booking['checkin_at'] != null && booking['checkout_at'] == null;
-        final sudahCheckin = booking['checkin_at'] != null;
-        final sudahCheckout = booking['checkout_at'] != null;
-        final kodeBooking =
-            booking['kode_booking']?.toString() ??
-            booking['order_id']?.toString() ??
-            'BOOK-${booking['id']}';
-        return Container(
-          margin: const EdgeInsets.all(20),
-          decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(24),
+        return Padding(
+          padding: EdgeInsets.only(
+            left: 16,
+            right: 16,
+            top: 16,
+            bottom: MediaQuery.of(context).viewInsets.bottom + 16,
           ),
-          child: Padding(
-            padding: const EdgeInsets.all(24.0),
-            child: Column(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  width: 40,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: Colors.grey[400],
-                    borderRadius: BorderRadius.circular(10),
+          child: Container(
+            constraints: BoxConstraints(
+              maxHeight: MediaQuery.of(context).size.height * 0.9,
+            ),
+            decoration: BoxDecoration(
+              color: surface,
+              borderRadius: AppRadius.xlRadius,
+              border: Border.all(color: border),
+            ),
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Container(
+                    width: 40,
+                    height: 4,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppColors.darkBorder
+                          : const Color(0xFFCBD5E1),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
                   ),
-                ),
-                const SizedBox(height: 20),
-                const Text(
-                  "E-TIKET PENDAKIAN",
-                  style: TextStyle(
-                    fontWeight: FontWeight.bold,
-                    fontSize: 16,
-                    letterSpacing: 1.0,
-                  ),
-                ),
-                const SizedBox(height: 5),
-                Text(
-                  "Tunjukkan bukti ini kepada petugas basecamp",
-                  style: TextStyle(color: Colors.grey[500], fontSize: 11),
-                ),
-                const SizedBox(height: 20),
-
-                // Pembatas Garis Putus-putus Atas
-                Text(
-                  "--------------------------------------------------",
-                  style: TextStyle(color: Colors.grey[300]),
-                ),
-
-                const SizedBox(height: 10),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Nama Basecamp",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Text(
-                      "${booking['basecamp']}",
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                        color: Color(0xFF2F4B7C),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Kode Booking",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Flexible(
-                      child: Text(
-                        kodeBooking,
-                        textAlign: TextAlign.right,
-                        style: const TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.6,
+                  const SizedBox(height: 16),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'E-ticket pendakian',
+                              style: TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Tunjukkan tiket ini kepada petugas basecamp',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: textSecondary,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Tanggal Naik",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
+                      StatusBadge(
+                        label: _statusLabel(status),
+                        tone: _statusTone(status),
+                        compact: true,
                       ),
-                    ),
-                    Text(
-                      "${booking['date']}",
-                      style: const TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Status Pembayaran",
-                      style: TextStyle(
-                        fontSize: 13,
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: statusColor.withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        "${booking['status']}".toUpperCase(),
-                        style: TextStyle(
-                          color: statusColor,
-                          fontWeight: FontWeight.bold,
-                          fontSize: 10,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-
-                const SizedBox(height: 15),
-                // Pembatas Garis Putus-putus Bawah
-                Text(
-                  "--------------------------------------------------",
-                  style: TextStyle(color: Colors.grey[300]),
-                ),
-                const SizedBox(height: 15),
-
-                Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    const Text(
-                      "Total Pembayaran",
-                      style: TextStyle(
-                        fontSize: 14,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    Text(
-                      "Rp ${booking['total_price']}",
-                      style: const TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        color: Colors.teal,
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 30),
-
-                // QR E-TIKET (untuk scan validasi petugas basecamp)
-                Container(
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    border: Border.all(color: Colors.grey.shade300),
+                    ],
                   ),
-                  child: QrImageView(
-                    data: kodeBooking,
-                    version: QrVersions.auto,
-                    size: 170,
-                    backgroundColor: Colors.white,
-                    eyeStyle: const QrEyeStyle(
-                      eyeShape: QrEyeShape.square,
-                      color: Color(0xFF2F4B7C),
-                    ),
-                    dataModuleStyle: const QrDataModuleStyle(
-                      dataModuleShape: QrDataModuleShape.square,
-                      color: Color(0xFF2F4B7C),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  sudahCheckout
-                      ? "Pendakian sudah selesai"
-                      : sudahCheckin
-                      ? "Tiket sudah divalidasi (check-in)"
-                      : "Tunjukkan QR ini ke petugas basecamp",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 11,
-                    fontWeight: FontWeight.w600,
-                    color: sudahCheckin ? Colors.green : Colors.grey[600],
-                  ),
-                ),
-                const SizedBox(height: 20),
-
-                // Tombol Lacak GPS (aktif setelah check-in basecamp)
-                if (canTrack) ...[
-                  SizedBox(
+                  const SizedBox(height: 16),
+                  Container(
                     width: double.infinity,
-                    child: OutlinedButton.icon(
+                    decoration: BoxDecoration(
+                      color: mutedBg,
+                      borderRadius: AppRadius.lgRadius,
+                      border: Border.all(color: border),
+                    ),
+                    child: Column(
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                (booking['gunung']?.toString().isNotEmpty ??
+                                        false)
+                                    ? booking['gunung'].toString()
+                                    : 'SummitGo',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? const Color(0xFF93C5FD)
+                                      : AppColors.primary,
+                                  letterSpacing: 0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 4),
+                              Text(
+                                booking['basecamp']?.toString() ?? 'Basecamp',
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  color: textPrimary,
+                                  letterSpacing: -0.2,
+                                ),
+                              ),
+                              const SizedBox(height: 14),
+                              _ticketInfoRow(
+                                'Kode booking',
+                                kodeBooking,
+                                isDark,
+                                valueBold: true,
+                              ),
+                              const SizedBox(height: 10),
+                              _ticketInfoRow(
+                                'Jadwal pendakian',
+                                jadwal,
+                                isDark,
+                              ),
+                              const SizedBox(height: 10),
+                              _ticketInfoRow(
+                                'Jumlah pendaki',
+                                '${booking['jumlah_pendaki'] ?? 1} orang • ${booking['durasi'] ?? 2} hari',
+                                isDark,
+                              ),
+                              const SizedBox(height: 10),
+                              _ticketInfoRow(
+                                'Total pembayaran',
+                                'Rp ${booking['total_price']}',
+                                isDark,
+                                valueColor: AppColors.success,
+                                valueBold: true,
+                              ),
+                            ],
+                          ),
+                        ),
+                        _ticketDivider(isDark),
+                        Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            children: [
+                              Container(
+                                padding: const EdgeInsets.all(12),
+                                decoration: BoxDecoration(
+                                  color: Colors.white,
+                                  borderRadius: BorderRadius.circular(16),
+                                  border: Border.all(
+                                    color: const Color(0xFFE2E8F0),
+                                  ),
+                                ),
+                                child: QrImageView(
+                                  data: kodeBooking,
+                                  version: QrVersions.auto,
+                                  size: 170,
+                                  backgroundColor: Colors.white,
+                                  eyeStyle: const QrEyeStyle(
+                                    eyeShape: QrEyeShape.square,
+                                    color: Color(0xFF0F4C81),
+                                  ),
+                                  dataModuleStyle: const QrDataModuleStyle(
+                                    dataModuleShape: QrDataModuleShape.square,
+                                    color: Color(0xFF0F172A),
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(height: 10),
+                              Text(
+                                kodeBooking,
+                                textAlign: TextAlign.center,
+                                style: const TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: 0.8,
+                                  color: Color(0xFF0F172A),
+                                ),
+                              ),
+                              const SizedBox(height: 6),
+                              Text(
+                                sudahCheckout
+                                    ? 'Pendakian sudah selesai'
+                                    : sudahCheckin
+                                    ? 'Tiket sudah divalidasi (check-in)'
+                                    : 'Tunjukkan QR ini ke petugas basecamp',
+                                textAlign: TextAlign.center,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                  color: sudahCheckin
+                                      ? AppColors.success
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  _equipmentSection(rented, isDark),
+                  const SizedBox(height: 18),
+                  if (canTrack) ...[
+                    PrimaryButton(
+                      label: 'Lacak pendakian (GPS)',
+                      icon: Icons.my_location_rounded,
+                      variant: AppButtonVariant.outline,
                       onPressed: () {
                         Navigator.pop(context);
                         Navigator.push(
@@ -414,53 +521,193 @@ class _HistoryPageState extends State<HistoryPage> {
                           ),
                         );
                       },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: const Color(0xFF2F4B7C),
-                        side: const BorderSide(
-                          color: Color(0xFF2F4B7C),
-                          width: 1.5,
-                        ),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 13),
-                      ),
-                      icon: const Icon(Icons.my_location),
-                      label: const Text(
-                        "Lacak Pendakian (GPS)",
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
                     ),
-                  ),
-                  const SizedBox(height: 12),
-                ],
-
-                // Tombol Tutup Struk
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
+                    const SizedBox(height: 10),
+                  ],
+                  PrimaryButton(
+                    label: 'Selesai & tutup',
                     onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F4B7C),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      padding: const EdgeInsets.symmetric(vertical: 14),
-                    ),
-                    child: const Text(
-                      "Selesai & Tutup",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ),
         );
       },
+    );
+  }
+
+  Widget _equipmentSection(List<Map<String, dynamic>> rented, bool isDark) {
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final surface = isDark
+        ? AppColors.darkSurfaceMuted
+        : AppColors.surfaceMuted;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(
+                Icons.backpack_outlined,
+                size: 18,
+                color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+              ),
+              const SizedBox(width: 8),
+              Text(
+                'Daftar alat disewa',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w700,
+                  color: textPrimary,
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          if (rented.isEmpty)
+            Text(
+              'Tidak ada alat disewa pada pemesanan ini.',
+              style: TextStyle(fontSize: 12, color: textSecondary),
+            )
+          else
+            ...rented.map(
+              (item) => Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Row(
+                  children: [
+                    Container(
+                      width: 6,
+                      height: 6,
+                      decoration: BoxDecoration(
+                        color: isDark
+                            ? const Color(0xFF93C5FD)
+                            : AppColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        _equipmentName(item),
+                        style: TextStyle(
+                          fontSize: 13,
+                          color: textPrimary,
+                          fontWeight: FontWeight.w500,
+                        ),
+                      ),
+                    ),
+                    Text(
+                      'x${_equipmentQty(item)}',
+                      style: TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _ticketDivider(bool isDark) {
+    final color = isDark ? AppColors.darkBorder : const Color(0xFFCBD5E1);
+    return Row(
+      children: [
+        _notch(isDark, left: true),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, constraints) {
+              final dashWidth = 6.0;
+              final dashCount = (constraints.maxWidth / (dashWidth * 2))
+                  .floor();
+              return Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: List.generate(dashCount, (_) {
+                  return SizedBox(
+                    width: dashWidth,
+                    height: 1,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: color),
+                    ),
+                  );
+                }),
+              );
+            },
+          ),
+        ),
+        _notch(isDark, left: false),
+      ],
+    );
+  }
+
+  Widget _notch(bool isDark, {required bool left}) {
+    final bg = isDark ? AppColors.darkSurface : AppColors.surface;
+    return Container(
+      width: 10,
+      height: 20,
+      decoration: BoxDecoration(
+        color: bg,
+        borderRadius: BorderRadius.horizontal(
+          left: left ? Radius.zero : const Radius.circular(10),
+          right: left ? const Radius.circular(10) : Radius.zero,
+        ),
+      ),
+    );
+  }
+
+  Widget _ticketInfoRow(
+    String label,
+    String value,
+    bool isDark, {
+    bool valueBold = false,
+    Color? valueColor,
+  }) {
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    return Row(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Expanded(
+          child: Text(
+            label,
+            style: TextStyle(fontSize: 12, color: textSecondary),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Flexible(
+          child: Text(
+            value,
+            textAlign: TextAlign.right,
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: valueBold ? FontWeight.w700 : FontWeight.w600,
+              color: valueColor ?? textPrimary,
+            ),
+          ),
+        ),
+      ],
     );
   }
 
@@ -469,28 +716,22 @@ class _HistoryPageState extends State<HistoryPage> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-            ),
-            title: const Text(
-              "Batalkan Booking",
-              style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
-            ),
+            title: const Text('Batalkan booking'),
             content: const Text(
-              "Apakah kamu yakin ingin membatalkan pesanan tiket pendakian ini?",
+              'Apakah kamu yakin ingin membatalkan pesanan tiket pendakian ini?',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text("Kembali"),
+                child: const Text('Kembali'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
                 child: const Text(
-                  "Ya, Batalkan",
+                  'Ya, batalkan',
                   style: TextStyle(
-                    color: Colors.red,
-                    fontWeight: FontWeight.bold,
+                    color: AppColors.danger,
+                    fontWeight: FontWeight.w700,
                   ),
                 ),
               ),
@@ -543,20 +784,20 @@ class _HistoryPageState extends State<HistoryPage> {
         await showDialog(
           context: context,
           builder: (context) => AlertDialog(
-            title: const Text("Batalkan Pengajuan"),
+            title: const Text('Batalkan pengajuan'),
             content: const Text(
-              "Apakah Anda yakin ingin membatalkan pengajuan admin ini?",
+              'Apakah Anda yakin ingin membatalkan pengajuan admin ini?',
             ),
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(context, false),
-                child: const Text("Kembali"),
+                child: const Text('Kembali'),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(context, true),
                 child: const Text(
-                  "Ya, Batalkan",
-                  style: TextStyle(color: Colors.red),
+                  'Ya, batalkan',
+                  style: TextStyle(color: AppColors.danger),
                 ),
               ),
             ],
@@ -623,14 +864,14 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _pengajuanInfoLine(String label, String value, bool isDark) {
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
     return Text(
       "$label: ${value.isNotEmpty ? value : '-'}",
       maxLines: 1,
       overflow: TextOverflow.ellipsis,
-      style: TextStyle(
-        fontSize: 11,
-        color: isDark ? Colors.grey[400] : Colors.grey[600],
-      ),
+      style: TextStyle(fontSize: 12, color: textSecondary),
     );
   }
 
@@ -666,6 +907,14 @@ class _HistoryPageState extends State<HistoryPage> {
     final isPending = status == 'pending';
     final isRejected = status == 'rejected';
     final isApproved = status == 'approved';
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     showModalBottomSheet(
       context: context,
@@ -679,8 +928,9 @@ class _HistoryPageState extends State<HistoryPage> {
             maxHeight: MediaQuery.of(context).size.height * 0.85,
           ),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(20),
+            color: surface,
+            borderRadius: AppRadius.xlRadius,
+            border: Border.all(color: border),
           ),
           child: SingleChildScrollView(
             child: Column(
@@ -692,7 +942,9 @@ class _HistoryPageState extends State<HistoryPage> {
                     width: 40,
                     height: 4,
                     decoration: BoxDecoration(
-                      color: Colors.grey[400],
+                      color: isDark
+                          ? AppColors.darkBorder
+                          : const Color(0xFFCBD5E1),
                       borderRadius: BorderRadius.circular(10),
                     ),
                   ),
@@ -702,109 +954,93 @@ class _HistoryPageState extends State<HistoryPage> {
                   children: [
                     Expanded(
                       child: Text(
-                        "Detail Pengajuan Admin",
+                        'Detail pengajuan admin',
                         style: TextStyle(
-                          fontSize: 16,
-                          fontWeight: FontWeight.bold,
-                          color: isDark
-                              ? Colors.white
-                              : const Color(0xFF2F4B7C),
+                          fontSize: 18,
+                          fontWeight: FontWeight.w800,
+                          color: textPrimary,
                         ),
                       ),
                     ),
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 10,
-                        vertical: 5,
-                      ),
-                      decoration: BoxDecoration(
-                        color: _getStatusColor(status).withOpacity(0.12),
-                        borderRadius: BorderRadius.circular(8),
-                      ),
-                      child: Text(
-                        status.toUpperCase(),
-                        style: TextStyle(
-                          color: _getStatusColor(status),
-                          fontWeight: FontWeight.bold,
-                          fontSize: 10,
-                        ),
-                      ),
+                    StatusBadge(
+                      label: _statusLabel(status),
+                      tone: _statusTone(status),
+                      compact: true,
                     ),
                   ],
                 ),
                 const SizedBox(height: 16),
                 _detailRow(
-                  "Nama Gunung",
-                  namaGunung.isNotEmpty ? namaGunung : "-",
+                  'Nama gunung',
+                  namaGunung.isNotEmpty ? namaGunung : '-',
                   isDark,
                 ),
-                _detailRow("Lokasi", lokasi.isNotEmpty ? lokasi : "-", isDark),
+                _detailRow('Lokasi', lokasi.isNotEmpty ? lokasi : '-', isDark),
                 _detailRow(
-                  "Tanggal Pengajuan",
-                  "${request['created_at'] ?? request['date'] ?? '-'}",
+                  'Tanggal pengajuan',
+                  '${request['created_at'] ?? request['date'] ?? '-'}',
                   isDark,
                 ),
                 if (deskripsi.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    "Deskripsi",
-                    style: TextStyle(
-                      fontSize: 11,
-                      color: isDark ? Colors.grey[500] : Colors.grey[500],
-                    ),
+                    'Deskripsi',
+                    style: TextStyle(fontSize: 12, color: textSecondary),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     deskripsi,
                     style: TextStyle(
                       fontSize: 13,
-                      height: 1.4,
-                      color: isDark ? Colors.grey[300] : Colors.grey[800],
+                      height: 1.5,
+                      color: textPrimary,
                     ),
                   ),
                 ],
                 const SizedBox(height: 18),
                 Text(
-                  "Status Pengajuan",
+                  'Status pengajuan',
                   style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
                   ),
                 ),
                 const SizedBox(height: 10),
                 _timelineStep(
-                  title: "Pengajuan dikirim",
-                  subtitle: "Dokumen dan data gunung diterima sistem",
-                  color: Colors.green,
+                  title: 'Pengajuan dikirim',
+                  subtitle: 'Dokumen dan data gunung diterima sistem',
+                  color: AppColors.success,
                   done: true,
                   isDark: isDark,
                 ),
                 _timelineStep(
-                  title: "Verifikasi Super Admin",
+                  title: 'Verifikasi Super Admin',
                   subtitle: isPending
-                      ? "Sedang menunggu keputusan"
-                      : "Sudah diproses",
-                  color: isPending ? Colors.orange : Colors.green,
+                      ? 'Sedang menunggu keputusan'
+                      : 'Sudah diproses',
+                  color: isPending ? AppColors.warning : AppColors.success,
                   done: !isPending,
                   isDark: isDark,
                 ),
                 _timelineStep(
                   title: isRejected
-                      ? "Pengajuan ditolak"
+                      ? 'Pengajuan ditolak'
                       : isApproved
-                      ? "Pengajuan disetujui"
-                      : "Hasil verifikasi",
+                      ? 'Pengajuan disetujui'
+                      : 'Hasil verifikasi',
                   subtitle: isPending
-                      ? "Belum ada keputusan"
+                      ? 'Belum ada keputusan'
                       : isRejected
-                      ? (reason.isNotEmpty ? reason : "Tanpa alasan")
-                      : "Selamat, kamu sekarang Admin Gunung",
+                      ? (reason.isNotEmpty ? reason : 'Tanpa alasan')
+                      : 'Selamat, kamu sekarang Admin Gunung',
                   color: isRejected
-                      ? Colors.red
+                      ? AppColors.danger
                       : isApproved
-                      ? Colors.green
-                      : Colors.grey,
+                      ? AppColors.success
+                      : (isDark
+                            ? AppColors.darkTextMuted
+                            : AppColors.textMuted),
                   done: isRejected || isApproved,
                   isLast: true,
                   isDark: isDark,
@@ -815,33 +1051,37 @@ class _HistoryPageState extends State<HistoryPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: Colors.red.withOpacity(0.08),
-                      borderRadius: BorderRadius.circular(10),
-                      border: Border.all(color: Colors.red.withOpacity(0.3)),
+                      color: AppColors.danger.withOpacity(isDark ? 0.14 : 0.08),
+                      borderRadius: AppRadius.mdRadius,
+                      border: Border.all(
+                        color: AppColors.danger.withOpacity(0.25),
+                      ),
                     ),
                     child: Text(
-                      "Alasan penolakan: $reason",
-                      style: const TextStyle(fontSize: 12, color: Colors.red),
+                      'Alasan penolakan: $reason',
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: isDark
+                            ? const Color(0xFFFCA5A5)
+                            : AppColors.danger,
+                      ),
                     ),
                   ),
                 ],
                 const SizedBox(height: 18),
                 Text(
-                  "Dokumen (${documents.length})",
+                  'Dokumen (${documents.length})',
                   style: TextStyle(
-                    fontSize: 13,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
                   ),
                 ),
                 const SizedBox(height: 6),
                 if (documents.isEmpty)
                   Text(
-                    "Tidak ada dokumen.",
-                    style: TextStyle(
-                      fontSize: 12,
-                      color: isDark ? Colors.grey[400] : Colors.grey[600],
-                    ),
+                    'Tidak ada dokumen.',
+                    style: TextStyle(fontSize: 12, color: textSecondary),
                   )
                 else
                   ...documents.map((doc) {
@@ -854,65 +1094,53 @@ class _HistoryPageState extends State<HistoryPage> {
                     return ListTile(
                       contentPadding: EdgeInsets.zero,
                       dense: true,
-                      leading: const Icon(
-                        Icons.insert_drive_file_outlined,
-                        size: 20,
-                        color: Color(0xFF2F4B7C),
+                      leading: Container(
+                        width: 34,
+                        height: 34,
+                        decoration: BoxDecoration(
+                          color: AppColors.primary.withOpacity(
+                            isDark ? 0.18 : 0.08,
+                          ),
+                          borderRadius: BorderRadius.circular(10),
+                        ),
+                        child: Icon(
+                          Icons.insert_drive_file_outlined,
+                          size: 18,
+                          color: isDark
+                              ? const Color(0xFF93C5FD)
+                              : AppColors.primary,
+                        ),
                       ),
                       title: Text(
                         name,
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
-                        style: const TextStyle(fontSize: 13),
+                        style: TextStyle(fontSize: 13, color: textPrimary),
                       ),
-                      trailing: const Icon(Icons.open_in_new, size: 16),
+                      trailing: Icon(
+                        Icons.open_in_new_rounded,
+                        size: 16,
+                        color: textSecondary,
+                      ),
                       onTap: () => _openDocument(path),
                     );
                   }),
                 const SizedBox(height: 10),
                 if (isPending)
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        cancelAdminRequest(request['id']);
-                      },
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: Colors.red,
-                        side: const BorderSide(color: Colors.red),
-                        padding: const EdgeInsets.symmetric(vertical: 12),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      icon: const Icon(Icons.cancel_outlined, size: 18),
-                      label: const Text(
-                        "Batalkan Pengajuan",
-                        style: TextStyle(fontWeight: FontWeight.bold),
-                      ),
-                    ),
+                  PrimaryButton(
+                    label: 'Batalkan pengajuan',
+                    icon: Icons.cancel_outlined,
+                    variant: AppButtonVariant.danger,
+                    onPressed: () {
+                      Navigator.pop(context);
+                      cancelAdminRequest(request['id']);
+                    },
                   ),
-                const SizedBox(height: 10),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton(
-                    onPressed: () => Navigator.pop(context),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F4B7C),
-                      padding: const EdgeInsets.symmetric(vertical: 13),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    child: const Text(
-                      "Tutup",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
+                if (isPending) const SizedBox(height: 10),
+                PrimaryButton(
+                  label: 'Tutup',
+                  variant: AppButtonVariant.outline,
+                  onPressed: () => Navigator.pop(context),
                 ),
               ],
             ),
@@ -923,6 +1151,12 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget _detailRow(String label, String value, bool isDark) {
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
@@ -932,10 +1166,7 @@ class _HistoryPageState extends State<HistoryPage> {
             width: 130,
             child: Text(
               label,
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? Colors.grey[500] : Colors.grey[500],
-              ),
+              style: TextStyle(fontSize: 12, color: textSecondary),
             ),
           ),
           Expanded(
@@ -943,8 +1174,8 @@ class _HistoryPageState extends State<HistoryPage> {
               value,
               style: TextStyle(
                 fontSize: 13,
-                fontWeight: FontWeight.w500,
-                color: isDark ? Colors.grey[200] : Colors.grey[900],
+                fontWeight: FontWeight.w600,
+                color: textPrimary,
               ),
             ),
           ),
@@ -961,6 +1192,12 @@ class _HistoryPageState extends State<HistoryPage> {
     required bool isDark,
     bool isLast = false,
   }) {
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
     return IntrinsicHeight(
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -968,16 +1205,24 @@ class _HistoryPageState extends State<HistoryPage> {
           Column(
             children: [
               Icon(
-                done ? Icons.check_circle : Icons.radio_button_unchecked,
+                done
+                    ? Icons.check_circle_rounded
+                    : Icons.radio_button_unchecked,
                 size: 18,
-                color: done ? color : Colors.grey,
+                color: done
+                    ? color
+                    : (isDark ? AppColors.darkTextMuted : AppColors.textMuted),
               ),
               if (!isLast)
                 Expanded(
                   child: Container(
                     width: 2,
                     margin: const EdgeInsets.symmetric(vertical: 2),
-                    color: done ? color.withOpacity(0.4) : Colors.grey[300],
+                    color: done
+                        ? color.withOpacity(0.35)
+                        : (isDark
+                              ? AppColors.darkBorder
+                              : const Color(0xFFE2E8F0)),
                   ),
                 ),
             ],
@@ -994,16 +1239,16 @@ class _HistoryPageState extends State<HistoryPage> {
                     style: TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.white : Colors.grey[900],
+                      color: textPrimary,
                     ),
                   ),
                   const SizedBox(height: 2),
                   Text(
                     subtitle,
                     style: TextStyle(
-                      fontSize: 11,
-                      height: 1.3,
-                      color: isDark ? Colors.grey[400] : Colors.grey[600],
+                      fontSize: 12,
+                      height: 1.4,
+                      color: textSecondary,
                     ),
                   ),
                 ],
@@ -1074,59 +1319,58 @@ class _HistoryPageState extends State<HistoryPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
 
     if (!isLoggedIn) {
       return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: bg,
         body: Center(
           child: Padding(
-            padding: const EdgeInsets.all(20.0),
+            padding: const EdgeInsets.all(24),
             child: Column(
               mainAxisAlignment: MainAxisAlignment.center,
               children: [
-                Icon(
-                  Icons.lock_outline,
-                  size: 100,
-                  color: isDark ? Colors.grey[600] : Colors.grey[400],
+                Container(
+                  width: 88,
+                  height: 88,
+                  decoration: BoxDecoration(
+                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.08),
+                    shape: BoxShape.circle,
+                  ),
+                  child: Icon(
+                    Icons.lock_outline_rounded,
+                    size: 42,
+                    color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+                  ),
                 ),
                 const SizedBox(height: 16),
                 Text(
-                  "Kamu belum login",
+                  'Kamu belum login',
                   style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                    fontSize: 20,
+                    fontWeight: FontWeight.w800,
+                    color: isDark
+                        ? AppColors.darkTextPrimary
+                        : AppColors.textPrimary,
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 6),
                 Text(
-                  "Silakan login untuk melihat riwayat transaksi.",
+                  'Silakan login untuk melihat riwayat transaksi dan pengajuan.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    color: isDark ? Colors.grey[400] : Colors.grey[700],
+                    color: isDark
+                        ? AppColors.darkTextSecondary
+                        : AppColors.textSecondary,
+                    height: 1.5,
                   ),
                 ),
                 const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () => Navigator.pushNamed(context, '/login'),
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark
-                        ? const Color(0xFF1E1E1E)
-                        : const Color(0xFF2F4B7C),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
-                  ),
-                  child: const Text(
-                    "Login Sekarang",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
+                SizedBox(
+                  width: 220,
+                  child: PrimaryButton(
+                    label: 'Login sekarang',
+                    onPressed: () => Navigator.pushNamed(context, '/login'),
                   ),
                 ),
               ],
@@ -1139,145 +1383,55 @@ class _HistoryPageState extends State<HistoryPage> {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        backgroundColor: bg,
+        appBar: AppBar(
+          title: const Text('Riwayat'),
+          actions: [
+            IconButton(
+              onPressed: fetchHistory,
+              icon: const Icon(Icons.refresh_rounded),
+              tooltip: 'Muat ulang status tiket',
+            ),
+            const SizedBox(width: 4),
+          ],
+          bottom: PreferredSize(
+            preferredSize: const Size.fromHeight(52),
+            child: Align(
+              alignment: Alignment.centerLeft,
+              child: TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                dividerColor: isDark ? AppColors.darkBorder : AppColors.border,
+                tabs: const [
+                  Tab(text: 'Pemesanan'),
+                  Tab(text: 'Pendaftaran'),
+                ],
+              ),
+            ),
+          ),
+        ),
         body: Column(
           children: [
-            // 1. TOP HEADER AREA
-            Stack(
-              children: [
-                Container(
-                  height: 175,
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1E3A8A), Color(0xFF2F4B7C)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
-                    ),
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.elliptical(200, 20),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: -40,
-                  right: -20,
-                  child: Container(
-                    width: 140,
-                    height: 140,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.04),
-                    ),
-                  ),
-                ),
-                Positioned(
-                  top: 30,
-                  left: -30,
-                  child: Container(
-                    width: 100,
-                    height: 100,
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      color: Colors.white.withOpacity(0.03),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 10),
-                    child: Column(
-                      children: [
-                        Padding(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Image.asset(
-                                'assets/images/logosummitgo.png',
-                                height: 35,
-                                errorBuilder: (context, e, s) => const Icon(
-                                  Icons.landscape,
-                                  color: Colors.white,
-                                ),
-                              ),
-                              const Text(
-                                "Riwayat Tiket",
-                                style: TextStyle(
-                                  color: Colors.white,
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  letterSpacing: 0.5,
-                                ),
-                              ),
-                              IconButton(
-                                onPressed: () => fetchHistory(),
-                                icon: const Icon(
-                                  Icons.refresh,
-                                  color: Colors.white,
-                                ),
-                                tooltip: "Muat ulang status tiket",
-                              ),
-                            ],
-                          ),
-                        ),
-                        const SizedBox(height: 25),
-                        const Padding(
-                          padding: EdgeInsets.symmetric(horizontal: 40),
-                          child: TabBar(
-                            indicatorColor: Colors.white,
-                            indicatorWeight: 3,
-                            indicatorSize: TabBarIndicatorSize.label,
-                            labelColor: Colors.white,
-                            labelStyle: TextStyle(
-                              fontWeight: FontWeight.bold,
-                              fontSize: 14,
-                            ),
-                            unselectedLabelColor: Colors.white70,
-                            unselectedLabelStyle: TextStyle(
-                              fontWeight: FontWeight.normal,
-                              fontSize: 14,
-                            ),
-                            tabs: [
-                              Tab(text: "Pemesanan"),
-                              Tab(text: "Pendaftaran"),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-
-            // 2. FILTER DROPDOWN AKSI (Hanya Urutkan Tanggal yang Tersisa)
             Padding(
-              padding: const EdgeInsets.only(
-                left: 20,
-                right: 20,
-                top: 20,
-                bottom: 10,
-              ),
+              padding: const EdgeInsets.fromLTRB(20, 16, 20, 8),
               child: Row(
                 children: [
                   GestureDetector(
                     onTap: () {
                       setState(() {
-                        _isNewestFirst =
-                            !_isNewestFirst; // Toggle urutan tanggal
-                        _urutkanData(); // Jalankan penyusunan ulang
+                        _isNewestFirst = !_isNewestFirst;
+                        _urutkanData();
                       });
                     },
                     child: filterDropdown(
-                      _isNewestFirst ? "Urutan: Terbaru" : "Urutan: Terlama",
+                      _isNewestFirst ? 'Urutan: Terbaru' : 'Urutan: Terlama',
                       isDark,
                     ),
                   ),
                 ],
               ),
             ),
-
-            // 3. TAB CONTENT VIEWS
             Expanded(
               child: TabBarView(
                 children: [
@@ -1293,37 +1447,56 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Widget buildListView(List data, bool isDark, {required bool isPemesananTab}) {
-    if (isLoading)
-      return const Center(
-        child: CircularProgressIndicator(color: Color(0xFF2F4B7C)),
-      );
+    if (isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
     if (data.isEmpty) {
+      final textSecondary = isDark
+          ? AppColors.darkTextSecondary
+          : AppColors.textSecondary;
       return Center(
-        child: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          children: [
-            Icon(
-              Icons.confirmation_number_outlined,
-              size: 60,
-              color: Colors.grey[400],
-            ),
-            const SizedBox(height: 10),
-            Text(
-              isPemesananTab
-                  ? "Belum ada riwayat transaksi."
-                  : "Belum ada pengajuan admin gunung.",
-              style: TextStyle(
-                color: isDark ? Colors.grey[400] : Colors.grey[600],
-                fontSize: 13,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              Container(
+                width: 72,
+                height: 72,
+                decoration: BoxDecoration(
+                  color: AppColors.primary.withOpacity(isDark ? 0.16 : 0.08),
+                  shape: BoxShape.circle,
+                ),
+                child: Icon(
+                  Icons.confirmation_number_outlined,
+                  size: 34,
+                  color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+                ),
               ),
-            ),
-          ],
+              const SizedBox(height: 12),
+              Text(
+                isPemesananTab
+                    ? 'Belum ada riwayat pemesanan.'
+                    : 'Belum ada pengajuan admin gunung.',
+                style: TextStyle(color: textSecondary, fontSize: 13),
+              ),
+            ],
+          ),
         ),
       );
     }
 
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
     return ListView.builder(
-      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 5),
+      padding: const EdgeInsets.fromLTRB(20, 8, 20, 120),
       itemCount: data.length,
       itemBuilder: (context, index) {
         final currentBooking = data[index];
@@ -1336,206 +1509,154 @@ class _HistoryPageState extends State<HistoryPage> {
         return Container(
           margin: const EdgeInsets.only(bottom: 14),
           decoration: BoxDecoration(
-            color: Theme.of(context).cardColor,
-            borderRadius: BorderRadius.circular(16),
-            boxShadow: [
-              BoxShadow(
-                color: Colors.black.withOpacity(isDark ? 0.2 : 0.03),
-                blurRadius: 10,
-                offset: const Offset(0, 4),
-              ),
-            ],
+            color: surface,
+            borderRadius: AppRadius.lgRadius,
+            border: Border.all(color: border),
           ),
           child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 12, horizontal: 8),
-            child: ListTile(
-              contentPadding: const EdgeInsets.symmetric(horizontal: 10),
-              title: Text(
-                isPemesananTab
-                    ? "${currentBooking['basecamp']}"
-                    : "Pengajuan Admin Gunung",
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  fontSize: 14,
-                  color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                ),
-              ),
-              subtitle: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  const SizedBox(height: 6),
-                  Text(
-                    isPemesananTab
-                        ? "Order ID: #${currentBooking['id']}"
-                        : "Pengajuan #${currentBooking['id']}",
-                    style: TextStyle(fontSize: 11, color: Colors.grey[500]),
-                  ),
-                  if (!isPemesananTab) ...[
-                    const SizedBox(height: 4),
-                    _pengajuanInfoLine(
-                      "Nama Gunung",
-                      _notesValue(
-                        currentBooking['notes']?.toString(),
-                        'Nama Gunung',
+            padding: const EdgeInsets.all(16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            isPemesananTab
+                                ? '${currentBooking['basecamp']}'
+                                : 'Pengajuan admin gunung',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 15,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            isPemesananTab
+                                ? 'Order ID: #${currentBooking['id']}'
+                                : 'Pengajuan #${currentBooking['id']}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
-                      isDark,
                     ),
-                    const SizedBox(height: 2),
-                    _pengajuanInfoLine(
-                      "Lokasi",
-                      _notesValue(
-                        currentBooking['notes']?.toString(),
-                        'Lokasi',
-                      ),
-                      isDark,
+                    StatusBadge(
+                      label: _statusLabel(currentStatus),
+                      tone: _statusTone(currentStatus),
+                      compact: true,
                     ),
                   ],
+                ),
+                const SizedBox(height: 12),
+                if (!isPemesananTab) ...[
+                  _pengajuanInfoLine(
+                    'Nama gunung',
+                    _notesValue(
+                      currentBooking['notes']?.toString(),
+                      'Nama Gunung',
+                    ),
+                    isDark,
+                  ),
                   const SizedBox(height: 2),
-                  Row(
+                  _pengajuanInfoLine(
+                    'Lokasi',
+                    _notesValue(currentBooking['notes']?.toString(), 'Lokasi'),
+                    isDark,
+                  ),
+                  const SizedBox(height: 6),
+                ],
+                Row(
+                  children: [
+                    Icon(
+                      Icons.calendar_today_outlined,
+                      size: 14,
+                      color: textSecondary,
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      '${currentBooking['date']}',
+                      style: TextStyle(fontSize: 12, color: textSecondary),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 10),
+                if (isPemesananTab)
+                  Text(
+                    'Rp ${currentBooking['total_price']}',
+                    style: const TextStyle(
+                      fontWeight: FontWeight.w800,
+                      fontSize: 15,
+                      color: AppColors.success,
+                    ),
+                  )
+                else
+                  StatusBadge(
+                    label: 'Role: ${currentBooking['type']}',
+                    tone: BadgeTone.info,
+                    compact: true,
+                  ),
+                const SizedBox(height: 12),
+                if (isPemesananTab)
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
                     children: [
-                      Icon(
-                        Icons.calendar_today_outlined,
-                        size: 12,
-                        color: Colors.grey[500],
+                      _actionChip(
+                        icon: Icons.confirmation_number_outlined,
+                        label: 'Lihat detail',
+                        color: isDark
+                            ? const Color(0xFF93C5FD)
+                            : AppColors.primary,
+                        onTap: () =>
+                            _tampilkanDetailTiket(currentBooking, isDark),
                       ),
-                      const SizedBox(width: 4),
-                      Text(
-                        "${currentBooking['date']}",
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: isDark ? Colors.grey[400] : Colors.grey[700],
+                      _actionChip(
+                        icon: Icons.download_rounded,
+                        label: 'Download tiket',
+                        color: AppColors.success,
+                        onTap: () => downloadTicketPdf(currentBooking['id']),
+                      ),
+                      if (currentStatus.toLowerCase() == 'pending')
+                        _actionChip(
+                          icon: Icons.close_rounded,
+                          label: 'Batalkan',
+                          color: AppColors.danger,
+                          onTap: () => cancelBooking(currentBooking['id']),
                         ),
+                    ],
+                  )
+                else
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: [
+                      _actionChip(
+                        icon: Icons.receipt_long_rounded,
+                        label: 'Lihat detail pengajuan',
+                        color: isDark
+                            ? const Color(0xFF93C5FD)
+                            : AppColors.primary,
+                        onTap: () =>
+                            _tampilkanDetailPengajuan(currentBooking, isDark),
                       ),
+                      if (currentStatus.toLowerCase() == 'pending')
+                        _actionChip(
+                          icon: Icons.close_rounded,
+                          label: 'Batalkan',
+                          color: AppColors.danger,
+                          onTap: () => cancelAdminRequest(currentBooking['id']),
+                        ),
                     ],
                   ),
-                  const SizedBox(height: 6),
-                  if (isPemesananTab)
-                    Text(
-                      "Rp ${currentBooking['total_price']}",
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 14,
-                        color: Colors.teal,
-                      ),
-                    )
-                  else
-                    Text(
-                      "Role: ${currentBooking['type']}",
-                      style: const TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                        color: Colors.blue,
-                      ),
-                    ),
-                  const SizedBox(height: 8),
-
-                  // TOMBOL BARU: LIHAT DETAIL E-TIKET
-                  if (isPemesananTab)
-                    Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        TextButton.icon(
-                          onPressed: () =>
-                              _tampilkanDetailTiket(currentBooking, isDark),
-                          icon: const Icon(
-                            Icons.receipt_long_rounded,
-                            size: 14,
-                            color: Color(0xFF2F4B7C),
-                          ),
-                          label: const Text(
-                            "Lihat Detail",
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Color(0xFF2F4B7C),
-                            ),
-                          ),
-                        ),
-
-                        TextButton.icon(
-                          onPressed: () =>
-                              downloadTicketPdf(currentBooking['id']),
-                          icon: const Icon(
-                            Icons.download,
-                            size: 14,
-                            color: Colors.green,
-                          ),
-                          label: const Text(
-                            "Download Tiket",
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.green,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  if (!isPemesananTab)
-                    TextButton.icon(
-                      onPressed: () =>
-                          _tampilkanDetailPengajuan(currentBooking, isDark),
-                      icon: const Icon(
-                        Icons.receipt_long_rounded,
-                        size: 14,
-                        color: Color(0xFF2F4B7C),
-                      ),
-                      label: const Text(
-                        "Lihat Detail Pengajuan",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2F4B7C),
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              trailing: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.end,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 10,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: _getStatusColor(currentStatus).withOpacity(0.12),
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: Text(
-                      currentStatus.toUpperCase(),
-                      style: TextStyle(
-                        color: _getStatusColor(currentStatus),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 9,
-                        letterSpacing: 0.3,
-                      ),
-                    ),
-                  ),
-                  if (currentStatus.toLowerCase() == 'pending') ...[
-                    const SizedBox(height: 12),
-                    GestureDetector(
-                      onTap: () {
-                        if (isPemesananTab) {
-                          cancelBooking(currentBooking['id']);
-                        } else {
-                          cancelAdminRequest(currentBooking['id']);
-                        }
-                      },
-                      child: const Text(
-                        "Batalkan",
-                        style: TextStyle(
-                          color: Colors.red,
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ],
-                ],
-              ),
+              ],
             ),
           ),
         );
@@ -1543,12 +1664,51 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  Widget _actionChip({
+    required IconData icon,
+    required String label,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(AppRadius.pill),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: color.withOpacity(0.08),
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: color.withOpacity(0.18)),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(icon, size: 14, color: color),
+            const SizedBox(width: 6),
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 12,
+                fontWeight: FontWeight.w700,
+                color: color,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Widget filterDropdown(String hint, bool isDark) {
+    final bg = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final text = isDark ? AppColors.darkTextSecondary : AppColors.textSecondary;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
       decoration: BoxDecoration(
-        color: isDark ? Colors.grey[900] : const Color(0xFFF2F2F7),
-        borderRadius: BorderRadius.circular(10),
+        color: bg,
+        borderRadius: BorderRadius.circular(AppRadius.pill),
+        border: Border.all(color: border),
       ),
       child: Row(
         mainAxisSize: MainAxisSize.min,
@@ -1557,39 +1717,14 @@ class _HistoryPageState extends State<HistoryPage> {
             hint,
             style: TextStyle(
               fontSize: 12,
-              fontWeight: FontWeight.w500,
-              color: isDark ? Colors.grey[400] : Colors.grey[700],
+              fontWeight: FontWeight.w600,
+              color: text,
             ),
           ),
-          const SizedBox(width: 4),
-          Icon(
-            Icons
-                .swap_vert_rounded, // Mengganti icon agar merepresentasikan sorting atas-bawah
-            size: 16,
-            color: isDark ? Colors.grey[500] : Colors.grey[600],
-          ),
+          const SizedBox(width: 6),
+          Icon(Icons.swap_vert_rounded, size: 16, color: text),
         ],
       ),
     );
-  }
-
-  Color _getStatusColor(String? status) {
-    switch (status?.toLowerCase()) {
-      case 'success':
-      case 'confirmed':
-      case 'approved':
-        return Colors.green;
-      case 'checkin':
-        return const Color(0xFF2F4B7C);
-      case 'completed':
-        return Colors.blueGrey;
-      case 'pending':
-        return Colors.orange;
-      case 'cancelled':
-      case 'rejected':
-        return Colors.red;
-      default:
-        return Colors.grey;
-    }
   }
 }

@@ -1,12 +1,19 @@
-import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
-import 'dart:convert';
-import 'package:shared_preferences/shared_preferences.dart';
-import '../ticket/pencarian_basecamp_page.dart';
-import 'daftar_gunung_page.dart';
-import '../../api_config.dart';
-import '../../services/recommendation_service.dart';
 import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../services/catalog_service.dart';
+import '../../services/recommendation_service.dart';
+import '../../theme/app_theme.dart';
+import '../../utils/equipment_category.dart';
+import '../../utils/image_helper.dart';
+import '../../widgets/section_header.dart';
+import '../../widgets/status_badge.dart';
+import '../ticket/pencarian_basecamp_page.dart';
+import 'daftar_basecamp_page.dart';
+import 'daftar_gunung_page.dart';
 
 class HomePage extends StatefulWidget {
   const HomePage({super.key});
@@ -33,6 +40,8 @@ class _HomePageState extends State<HomePage> {
   final LayerLink _layerLink = LayerLink();
 
   List<dynamic> semuaGunungData = [];
+  List<dynamic> semuaBasecampData = [];
+  List<Map<String, dynamic>> semuaPeralatanData = [];
   List<dynamic> rekomendasiSaran = [];
   String queryPencarian = "";
 
@@ -193,53 +202,38 @@ class _HomePageState extends State<HomePage> {
       _isApiLoading = true;
     });
 
-    final data = await getGunung();
+    final gunungs = await CatalogService.getGunungs();
+    final basecamps = await CatalogService.getBasecamps();
+    final peralatan = await CatalogService.getAllPeralatan();
 
-    if (mounted) {
-      setState(() {
-        semuaGunungData = data;
-        _isApiLoading = false;
-      });
-    }
+    if (!mounted) return;
+    setState(() {
+      semuaGunungData = gunungs;
+      semuaBasecampData = basecamps;
+      semuaPeralatanData = peralatan;
+      _isApiLoading = false;
+    });
   }
 
-  Future<List<dynamic>> getGunung() async {
-    try {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
-      String? token = prefs.getString('token');
+  List<dynamic> _basecampsForGunung(dynamic gunung) {
+    final id = gunung is Map ? gunung['id']?.toString() : null;
+    if (id == null) return const [];
+    return semuaBasecampData
+        .where(
+          (basecamp) =>
+              basecamp is Map && basecamp['gunung_id']?.toString() == id,
+        )
+        .toList();
+  }
 
-      Map<String, String> headers = {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json',
-      };
-
-      if (token != null && token.isNotEmpty) {
-        headers['Authorization'] = 'Bearer $token';
-      }
-
-      final response = await http
-          .get(Uri.parse("${ApiConfig.baseUrl}/user/gunungs"), headers: headers)
-          .timeout(const Duration(seconds: 5));
-
-      if (response.statusCode == 200) {
-        final decodedData = jsonDecode(response.body);
-
-        if (decodedData is Map && decodedData.containsKey('data')) {
-          final paginationData = decodedData['data'];
-
-          if (paginationData is Map && paginationData.containsKey('data')) {
-            return List<dynamic>.from(paginationData['data']);
-          }
-        }
-
-        if (decodedData is List) {
-          return List<dynamic>.from(decodedData);
-        }
-      }
-    } catch (e) {
-      debugPrint("Koneksi API Gagal: $e");
+  int _minBasecampPrice(List<dynamic> basecamps) {
+    var min = 0;
+    for (final basecamp in basecamps) {
+      if (basecamp is! Map) continue;
+      final price = CatalogService.parsePrice(basecamp['harga_tiket']);
+      if (price > 0 && (min == 0 || price < min)) min = price;
     }
-    return [];
+    return min;
   }
 
   void filterRekomendasi(String query) {
@@ -270,549 +264,1087 @@ class _HomePageState extends State<HomePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
 
     return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: SingleChildScrollView(
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // 1. HEADER AREA & SEARCH BAR (PERBAIKAN: Tinggi disesuaikan)
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Container(
-                  height:
-                      250, // PERBAIKAN: Dinaikkan ke 250 agar Search Bar tidak terpotong hero banner
-                  decoration: const BoxDecoration(
-                    gradient: LinearGradient(
-                      colors: [Color(0xFF1E3A8A), Color(0xFF2F4B7C)],
-                      begin: Alignment.topLeft,
-                      end: Alignment.bottomRight,
+      backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.only(bottom: 120),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(isDark, textPrimary, textSecondary, surface, border),
+              const SizedBox(height: AppSpacing.lg),
+              _buildStatusBanner(isDark, textPrimary, textSecondary),
+              const SizedBox(height: AppSpacing.xxl),
+              _buildQuickActions(isDark, textPrimary, textSecondary),
+              const SizedBox(height: AppSpacing.xxl),
+              _buildRentalCategories(isDark, textPrimary, textSecondary),
+              const SizedBox(height: AppSpacing.xxl),
+              if (isLoggedIn &&
+                  (rekomendasiData.isNotEmpty || _isRekomendasiLoading))
+                _buildRekomendasiSection(isDark, textPrimary, textSecondary),
+              _buildGunungSection(
+                isDark,
+                textPrimary,
+                textSecondary,
+                surface,
+                border,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+    Color surface,
+    Color border,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(
+        AppSpacing.page,
+        AppSpacing.lg,
+        AppSpacing.page,
+        0,
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Halo, $name 👋',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 24,
+                        fontWeight: FontWeight.w800,
+                        letterSpacing: -0.5,
+                        color: textPrimary,
+                      ),
                     ),
-                    borderRadius: BorderRadius.vertical(
-                      bottom: Radius.elliptical(200, 25),
-                    ),
-                  ),
-                ),
-                SafeArea(
-                  child: Padding(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 20,
-                      vertical: 10,
-                    ),
-                    child: Column(
+                    const SizedBox(height: 4),
+                    Row(
                       children: [
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Image.asset(
-                              'assets/images/logosummitgo.png',
-                              height: 35,
-                            ),
-                            Container(
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.15),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(
-                                Icons.notifications_none_outlined,
-                                color: Colors.white,
-                                size: 24,
-                              ),
-                            ),
-                          ],
+                        Icon(
+                          LucideIcons.calendarDays,
+                          size: 14,
+                          color: textSecondary,
                         ),
-                        const SizedBox(height: 15),
-                        Row(
-                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                          children: [
-                            Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Text(
-                                  "Halo, Mau Mendaki Kemana?",
-                                  style: TextStyle(
-                                    fontSize: 12,
-                                    color: Colors.white.withOpacity(0.7),
-                                    letterSpacing: 0.5,
-                                  ),
-                                ),
-                                const SizedBox(height: 4),
-                                Text(
-                                  name,
-                                  style: const TextStyle(
-                                    fontSize: 20,
-                                    fontWeight: FontWeight.bold,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ],
-                            ),
-                            Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.12),
-                                borderRadius: BorderRadius.circular(10),
-                              ),
-                              child: Row(
-                                children: [
-                                  const Icon(
-                                    Icons.calendar_month_outlined,
-                                    color: Colors.white70,
-                                    size: 15,
-                                  ),
-                                  const SizedBox(width: 5),
-                                  Text(
-                                    _getFormattedDate(),
-                                    style: const TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 11,
-                                      fontWeight: FontWeight.w500,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 20),
-
-                        // SEARCH BAR OVERLAY PORTAL
-                        CompositedTransformTarget(
-                          link: _layerLink,
-                          child: OverlayPortal(
-                            controller: _tooltipController,
-                            overlayChildBuilder: (BuildContext context) {
-                              return CompositedTransformFollower(
-                                link: _layerLink,
-                                targetAnchor: Alignment.bottomLeft,
-                                followerAnchor: Alignment.topLeft,
-                                offset: const Offset(0, 8),
-                                child: Align(
-                                  alignment: Alignment.topLeft,
-                                  child: Material(
-                                    color: Colors.transparent,
-                                    child: Container(
-                                      width:
-                                          MediaQuery.of(context).size.width -
-                                          40,
-                                      padding: const EdgeInsets.all(8),
-                                      decoration: BoxDecoration(
-                                        color: Theme.of(context).cardColor,
-                                        borderRadius: BorderRadius.circular(12),
-                                        boxShadow: [
-                                          BoxShadow(
-                                            color: Colors.black.withOpacity(
-                                              0.15,
-                                            ),
-                                            blurRadius: 10,
-                                            offset: const Offset(0, 5),
-                                          ),
-                                        ],
-                                      ),
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: rekomendasiSaran.map((
-                                          gunungSaran,
-                                        ) {
-                                          return ListTile(
-                                            dense: true,
-                                            leading: const Icon(
-                                              Icons.location_on_outlined,
-                                              size: 16,
-                                              color: Colors.blue,
-                                            ),
-                                            title: Text(
-                                              gunungSaran['nama'] ?? "",
-                                              style: const TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: 13,
-                                              ),
-                                            ),
-                                            subtitle: Text(
-                                              gunungSaran['lokasi'] ?? "",
-                                              style: const TextStyle(
-                                                fontSize: 10,
-                                              ),
-                                            ),
-                                            trailing: const Icon(
-                                              Icons.arrow_forward_ios,
-                                              size: 10,
-                                              color: Colors.grey,
-                                            ),
-                                            onTap: () {
-                                              setState(() {
-                                                _searchController.clear();
-                                                rekomendasiSaran = [];
-                                                queryPencarian = "";
-                                              });
-                                              _tooltipController.hide();
-                                              FocusScope.of(context).unfocus();
-
-                                              Navigator.push(
-                                                context,
-                                                MaterialPageRoute(
-                                                  builder: (context) =>
-                                                      PencarianBasecampPage(
-                                                        gunung: gunungSaran,
-                                                      ),
-                                                ),
-                                              );
-                                            },
-                                          );
-                                        }).toList(),
-                                      ),
-                                    ),
-                                  ),
-                                ),
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 16,
-                                vertical: 2,
-                              ),
-                              decoration: BoxDecoration(
-                                color: Colors.white.withOpacity(0.18),
-                                borderRadius: BorderRadius.circular(14),
-                                border: Border.all(
-                                  color: Colors.white.withOpacity(0.1),
-                                ),
-                              ),
-                              child: TextField(
-                                controller: _searchController,
-                                onChanged: filterRekomendasi,
-                                style: const TextStyle(color: Colors.white),
-                                decoration: InputDecoration(
-                                  hintText: "Cari destinasi gunungmu...",
-                                  hintStyle: TextStyle(
-                                    fontSize: 14,
-                                    color: Colors.white.withOpacity(0.6),
-                                  ),
-                                  border: InputBorder.none,
-                                  icon: const Icon(
-                                    Icons.search,
-                                    color: Colors.white70,
-                                    size: 22,
-                                  ),
-                                  suffixIcon: queryPencarian.isNotEmpty
-                                      ? IconButton(
-                                          icon: const Icon(
-                                            Icons.clear,
-                                            color: Colors.white70,
-                                            size: 18,
-                                          ),
-                                          onPressed: () {
-                                            _searchController.clear();
-                                            filterRekomendasi("");
-                                          },
-                                        )
-                                      : null,
-                                ),
-                              ),
+                        const SizedBox(width: 6),
+                        Flexible(
+                          child: Text(
+                            _getFormattedDate(),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w500,
+                              color: textSecondary,
                             ),
                           ),
                         ),
                       ],
-                    ),
-                  ),
-                ),
-              ],
-            ),
-            const SizedBox(height: 25),
-
-            // 2. BANNER HERO
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                children: [
-                  Transform(
-                    transform: Matrix4.identity()
-                      ..setEntry(3, 2, 0.0012)
-                      ..rotateX(0.06),
-                    alignment: FractionalOffset.center,
-                    child: Container(
-                      height: 200,
-                      width: double.infinity,
-                      decoration: BoxDecoration(
-                        borderRadius: BorderRadius.circular(24),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withOpacity(0.22),
-                            blurRadius: 25,
-                            offset: const Offset(0, 18),
-                          ),
-                        ],
-                      ),
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(24),
-                        child: PageView.builder(
-                          controller: _pageController,
-                          itemCount: bannerImages.length,
-                          onPageChanged: (int page) {
-                            setState(() {
-                              _currentPage = page;
-                            });
-                          },
-                          itemBuilder: (context, index) {
-                            return Image.asset(
-                              bannerImages[index],
-                              fit: BoxFit.cover,
-                              errorBuilder: (context, error, stackTrace) =>
-                                  const Center(
-                                    child: Text(
-                                      "Banner Wisata Pendaki Gunung",
-                                      style: TextStyle(
-                                        fontWeight: FontWeight.bold,
-                                      ),
-                                    ),
-                                  ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                  ),
-                  const SizedBox(height: 15),
-                  Row(
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: List.generate(
-                      bannerImages.length,
-                      (index) => AnimatedContainer(
-                        duration: const Duration(milliseconds: 300),
-                        margin: const EdgeInsets.symmetric(horizontal: 3.5),
-                        height: 5,
-                        width: _currentPage == index ? 22 : 5,
-                        decoration: BoxDecoration(
-                          color: _currentPage == index
-                              ? const Color(0xFF2F4B7C)
-                              : Colors.grey[isDark ? 700 : 300],
-                          borderRadius: BorderRadius.circular(10),
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-            const SizedBox(height: 25),
-
-            // 2b. REKOMENDASI UNTUKMU (AI)
-            if (isLoggedIn &&
-                (rekomendasiData.isNotEmpty || _isRekomendasiLoading)) ...[
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              const Icon(
-                                Icons.auto_awesome,
-                                size: 16,
-                                color: Color(0xFF2F4B7C),
-                              ),
-                              const SizedBox(width: 6),
-                              Text(
-                                "Rekomendasi untukmu",
-                                style: TextStyle(
-                                  fontSize: 16,
-                                  fontWeight: FontWeight.bold,
-                                  color: isDark
-                                      ? Colors.white
-                                      : const Color(0xFF2F4B7C),
-                                ),
-                              ),
-                            ],
-                          ),
-                          Text(
-                            "Dipilih berdasarkan profil & riwayat pendakianmu",
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark
-                                  ? Colors.grey[400]
-                                  : Colors.grey[600],
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: "Perbarui rekomendasi",
-                      onPressed: _isRekomendasiLoading
-                          ? null
-                          : () => _fetchRekomendasi(refresh: true),
-                      icon: _isRekomendasiLoading
-                          ? const SizedBox(
-                              width: 18,
-                              height: 18,
-                              child: CircularProgressIndicator(strokeWidth: 2),
-                            )
-                          : const Icon(Icons.refresh_rounded, size: 20),
                     ),
                   ],
                 ),
               ),
-              const SizedBox(height: 10),
-              if (_isRekomendasiLoading)
-                const SizedBox(
-                  height: 120,
-                  child: Center(child: CircularProgressIndicator()),
-                )
-              else
-                SizedBox(
-                  height: 200,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    padding: const EdgeInsets.symmetric(horizontal: 20),
-                    itemCount: rekomendasiData.length,
-                    separatorBuilder: (context, index) =>
-                        const SizedBox(width: 12),
-                    itemBuilder: (context, index) {
-                      return _buildRekomendasiCard(
-                        context,
-                        rekomendasiData[index],
-                        isDark,
+              const SizedBox(width: 12),
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: surface,
+                  borderRadius: AppRadius.mdRadius,
+                  border: Border.all(color: border),
+                ),
+                child: Icon(LucideIcons.bell, size: 20, color: textPrimary),
+              ),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Mau mendaki ke mana hari ini?',
+            style: TextStyle(fontSize: 14, color: textSecondary, height: 1.4),
+          ),
+          const SizedBox(height: AppSpacing.lg),
+          _buildSearchBar(isDark, surface, border, textPrimary, textSecondary),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildSearchBar(
+    bool isDark,
+    Color surface,
+    Color border,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    return CompositedTransformTarget(
+      link: _layerLink,
+      child: OverlayPortal(
+        controller: _tooltipController,
+        overlayChildBuilder: (BuildContext context) {
+          return CompositedTransformFollower(
+            link: _layerLink,
+            targetAnchor: Alignment.bottomLeft,
+            followerAnchor: Alignment.topLeft,
+            offset: const Offset(0, 8),
+            child: Align(
+              alignment: Alignment.topLeft,
+              child: Material(
+                color: Colors.transparent,
+                child: Container(
+                  width:
+                      MediaQuery.of(context).size.width - (AppSpacing.page * 2),
+                  padding: const EdgeInsets.all(AppSpacing.sm),
+                  decoration: BoxDecoration(
+                    color: surface,
+                    borderRadius: AppRadius.lgRadius,
+                    border: Border.all(color: border),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+                        blurRadius: 20,
+                        offset: const Offset(0, 8),
+                      ),
+                    ],
+                  ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: rekomendasiSaran.map((gunungSaran) {
+                      return ListTile(
+                        dense: true,
+                        contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 2,
+                        ),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.smRadius,
+                        ),
+                        leading: Container(
+                          width: 36,
+                          height: 36,
+                          decoration: BoxDecoration(
+                            color: AppColors.primary.withOpacity(
+                              isDark ? 0.2 : 0.08,
+                            ),
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                          child: Icon(
+                            LucideIcons.mountain,
+                            size: 18,
+                            color: isDark
+                                ? const Color(0xFF93C5FD)
+                                : AppColors.primary,
+                          ),
+                        ),
+                        title: Text(
+                          gunungSaran['nama'] ?? "",
+                          style: TextStyle(
+                            fontWeight: FontWeight.w600,
+                            fontSize: 14,
+                            color: textPrimary,
+                          ),
+                        ),
+                        subtitle: Text(
+                          gunungSaran['lokasi'] ?? "",
+                          style: TextStyle(fontSize: 12, color: textSecondary),
+                        ),
+                        trailing: Icon(
+                          LucideIcons.chevronRight,
+                          size: 16,
+                          color: textSecondary,
+                        ),
+                        onTap: () {
+                          setState(() {
+                            _searchController.clear();
+                            rekomendasiSaran = [];
+                            queryPencarian = "";
+                          });
+                          _tooltipController.hide();
+                          FocusScope.of(context).unfocus();
+
+                          Navigator.push(
+                            context,
+                            MaterialPageRoute(
+                              builder: (context) =>
+                                  PencarianBasecampPage(gunung: gunungSaran),
+                            ),
+                          );
+                        },
                       );
-                    },
+                    }).toList(),
                   ),
                 ),
-              const SizedBox(height: 25),
-            ],
+              ),
+            ),
+          );
+        },
+        child: Container(
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: AppRadius.lgRadius,
+            border: Border.all(color: border),
+            boxShadow: AppShadows.soft(Colors.black),
+          ),
+          child: TextField(
+            controller: _searchController,
+            onChanged: filterRekomendasi,
+            style: TextStyle(color: textPrimary, fontSize: 14),
+            decoration: InputDecoration(
+              hintText: 'Cari jalur gunung atau alat...',
+              hintStyle: TextStyle(fontSize: 14, color: textSecondary),
+              border: InputBorder.none,
+              enabledBorder: InputBorder.none,
+              focusedBorder: InputBorder.none,
+              filled: false,
+              contentPadding: const EdgeInsets.symmetric(
+                horizontal: 16,
+                vertical: 14,
+              ),
+              prefixIcon: Icon(
+                LucideIcons.search,
+                color: textSecondary,
+                size: 20,
+              ),
+              suffixIcon: queryPencarian.isNotEmpty
+                  ? IconButton(
+                      icon: Icon(LucideIcons.x, color: textSecondary, size: 18),
+                      onPressed: () {
+                        _searchController.clear();
+                        filterRekomendasi("");
+                      },
+                    )
+                  : null,
+            ),
+          ),
+        ),
+      ),
+    );
+  }
 
-            // 3. DAFTAR GUNUNG TEXT HEADER & LIHAT SEMUA (PERBAIKAN: Digabung jadi Row)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                crossAxisAlignment: CrossAxisAlignment.center,
+  Widget _buildStatusBanner(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final statusItems = _statusJalurItems();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: AppRadius.xlRadius,
+          border: Border.all(color: border),
+          boxShadow: AppShadows.soft(Colors.black),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadius.vertical(
+                top: Radius.circular(AppRadius.xl),
+              ),
+              child: Stack(
                 children: [
-                  Expanded(
-                    // <--- BUNGKUS DENGAN EXPANDED
+                  SizedBox(
+                    height: 170,
+                    width: double.infinity,
+                    child: PageView.builder(
+                      controller: _pageController,
+                      itemCount: bannerImages.length,
+                      onPageChanged: (int page) {
+                        setState(() {
+                          _currentPage = page;
+                        });
+                      },
+                      itemBuilder: (context, index) {
+                        return Image.asset(
+                          bannerImages[index],
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) =>
+                              Container(
+                                color: isDark
+                                    ? AppColors.darkSurfaceMuted
+                                    : AppColors.fieldFill,
+                                alignment: Alignment.center,
+                                child: Icon(
+                                  LucideIcons.image,
+                                  color: textSecondary,
+                                ),
+                              ),
+                        );
+                      },
+                    ),
+                  ),
+                  Positioned.fill(
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        gradient: LinearGradient(
+                          begin: Alignment.topCenter,
+                          end: Alignment.bottomCenter,
+                          colors: [
+                            Colors.black.withOpacity(0.05),
+                            Colors.black.withOpacity(0.55),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+                  Positioned(
+                    left: 16,
+                    right: 16,
+                    bottom: 16,
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Text(
-                          "Daftar Gunung",
+                        const StatusBadge(
+                          label: 'SummitGo',
+                          tone: BadgeTone.warning,
+                          icon: LucideIcons.sparkles,
+                          compact: true,
+                        ),
+                        const SizedBox(height: 8),
+                        const Text(
+                          'Jelajahi gunung favoritmu',
                           style: TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.bold,
-                            color: isDark
-                                ? Colors.white
-                                : const Color(0xFF2F4B7C),
+                            color: Colors.white,
+                            fontSize: 20,
+                            fontWeight: FontWeight.w800,
+                            letterSpacing: -0.3,
                           ),
                         ),
+                        const SizedBox(height: 2),
                         Text(
-                          "Nikmati pengalaman mendaki yang tak tergantikan",
+                          'Cek status jalur, kuota, dan siapkan pendakianmu.',
                           style: TextStyle(
-                            fontSize: 11,
-                            color: isDark ? Colors.grey[400] : Colors.grey[600],
+                            color: Colors.white.withOpacity(0.88),
+                            fontSize: 12,
+                            fontWeight: FontWeight.w500,
                           ),
-                          maxLines:
-                              1, // Tambahkan ini agar rapi jadi 1 baris berakhiran ... jika kepanjangan
-                          overflow: TextOverflow.ellipsis,
                         ),
                       ],
-                    ),
-                  ),
-                  const SizedBox(
-                    width: 10,
-                  ), // Beri jarak sedikit antara teks dan tombol
-                  TextButton(
-                    onPressed: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const DaftarGunungPage(),
-                        ),
-                      );
-                    },
-                    child: const Text(
-                      "Lihat semua",
-                      style: TextStyle(
-                        color: Color(0xFF2F4B7C),
-                        fontWeight: FontWeight.bold,
-                        fontSize: 13,
-                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 15),
-
-            // 4. GRID DAFTAR GUNUNG
             Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 15),
-              child: _isApiLoading
-                  ? const Padding(
-                      padding: EdgeInsets.symmetric(vertical: 40.0),
-                      child: Center(child: CircularProgressIndicator()),
-                    )
-                  : semuaGunungData.isEmpty
-                  ? Padding(
-                      padding: const EdgeInsets.symmetric(vertical: 30.0),
-                      child: Center(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      Expanded(
                         child: Text(
-                          "Tidak ada data gunung aktif dari database.",
+                          'Status Jalur Pendakian',
                           style: TextStyle(
-                            color: isDark ? Colors.grey[400] : Colors.grey[600],
-                            fontSize: 13,
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
                           ),
                         ),
                       ),
-                    )
-                  : GridView.builder(
-                      padding: EdgeInsets.zero,
-                      physics: const NeverScrollableScrollPhysics(),
-                      shrinkWrap: true,
-                      itemCount: semuaGunungData.length,
-                      gridDelegate:
-                          const SliverGridDelegateWithFixedCrossAxisCount(
-                            crossAxisCount: 3,
-                            childAspectRatio: 0.7,
-                            crossAxisSpacing: 8,
-                            mainAxisSpacing: 10,
+                      Row(
+                        children: List.generate(
+                          bannerImages.length,
+                          (index) => AnimatedContainer(
+                            duration: const Duration(milliseconds: 250),
+                            margin: const EdgeInsets.only(left: 4),
+                            height: 6,
+                            width: _currentPage == index ? 18 : 6,
+                            decoration: BoxDecoration(
+                              color: _currentPage == index
+                                  ? AppColors.primary
+                                  : (isDark
+                                        ? AppColors.darkBorder
+                                        : AppColors.border),
+                              borderRadius: BorderRadius.circular(99),
+                            ),
                           ),
-                      itemBuilder: (context, index) {
-                        return gunungCardNew(context, semuaGunungData[index]);
-                      },
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  if (_isApiLoading)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      child: Row(
+                        children: [
+                          const SizedBox(
+                            width: 16,
+                            height: 16,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(width: 10),
+                          Text(
+                            'Memuat status jalur...',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
+                    )
+                  else if (statusItems.isEmpty)
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Text(
+                        'Belum ada data jalur dari server.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: textSecondary,
+                        ),
+                      ),
+                    )
+                  else
+                    ...statusItems.map(
+                      (item) => Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: _buildStatusRow(
+                          item['name'] as String,
+                          item['detail'] as String,
+                          item['tone'] as BadgeTone,
+                          item['label'] as String,
+                          isDark,
+                          textPrimary,
+                          textSecondary,
+                        ),
+                      ),
                     ),
+                ],
+              ),
             ),
-            // PERBAIKAN EXTRA: Jarak aman terbawah agar GridView tidak terpotong main navigation HP
-            const SizedBox(height: 80),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildFotoGunung(dynamic raw, bool isDark) {
-    if (raw == null || raw.toString().isEmpty || raw.toString() == "null") {
-      return Image.asset("assets/images/puncak_ciremai.jpg", fit: BoxFit.cover);
+  List<Map<String, Object>> _statusJalurItems() {
+    if (semuaGunungData.isEmpty) return const [];
+
+    final items = <Map<String, Object>>[];
+    for (var i = 0; i < semuaGunungData.length && i < 3; i++) {
+      final gunung = semuaGunungData[i];
+      if (gunung is! Map) continue;
+
+      final name = gunung['nama']?.toString() ?? 'Gunung';
+      final isOpen = CatalogService.isGunungOpen(gunung);
+      final basecamps = _basecampsForGunung(gunung);
+      final minPrice = _minBasecampPrice(basecamps);
+
+      final String label;
+      final String detail;
+      final BadgeTone tone;
+
+      if (!isOpen) {
+        label = 'Jalur Ditutup';
+        detail = 'Jalur sedang ditutup untuk pendakian';
+        tone = BadgeTone.danger;
+      } else if (basecamps.isEmpty) {
+        label = 'Belum Ada Basecamp';
+        detail = 'Basecamp belum terdaftar untuk gunung ini';
+        tone = BadgeTone.warning;
+      } else {
+        label = 'Jalur Dibuka';
+        detail = minPrice > 0
+            ? '${basecamps.length} basecamp • tiket mulai ${CatalogService.formatRupiah(minPrice)}'
+            : '${basecamps.length} basecamp tersedia';
+        tone = BadgeTone.success;
+      }
+
+      items.add({
+        'name': name,
+        'tone': tone,
+        'label': label,
+        'detail': detail,
+      });
     }
-    if (raw.toString().startsWith('assets/')) {
-      return Image.asset(raw.toString(), fit: BoxFit.cover);
-    }
-    return Image.network(
-      "${ApiConfig.storageUrl}/storage/$raw",
-      fit: BoxFit.cover,
-      errorBuilder: (context, e, s) => Container(
-        color: isDark ? Colors.grey[800] : Colors.grey[200],
-        child: Icon(Icons.image, color: Colors.grey[400]),
+    return items;
+  }
+
+  Widget _buildStatusRow(
+    String name,
+    String detail,
+    BadgeTone tone,
+    String label,
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurfaceMuted : AppColors.surfaceMuted,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+      ),
+      child: Row(
+        children: [
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(fontSize: 11, color: textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          StatusBadge(label: label, tone: tone, compact: true),
+        ],
       ),
     );
+  }
+
+  Widget _buildQuickActions(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: 'Mulai Petualangan',
+            subtitle: 'Pilih layanan yang kamu butuhkan',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          Row(
+            children: [
+              Expanded(
+                child: _buildQuickActionCard(
+                  isDark: isDark,
+                  icon: LucideIcons.mountain,
+                  title: 'Gunung',
+                  subtitle: 'Eksplor destinasi',
+                  color: AppColors.primary,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const DaftarGunungPage(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+              const SizedBox(width: AppSpacing.md),
+              Expanded(
+                child: _buildQuickActionCard(
+                  isDark: isDark,
+                  icon: Icons.alt_route_rounded,
+                  title: 'Jalur Pendakian',
+                  subtitle: 'Cek rute & basecamp',
+                  color: AppColors.info,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const DaftarBasecampPage(),
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildQuickActionCard({
+    required bool isDark,
+    required IconData icon,
+    required String title,
+    required String subtitle,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: AppRadius.lgRadius,
+      child: Container(
+        padding: const EdgeInsets.all(AppSpacing.lg),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: AppRadius.lgRadius,
+          border: Border.all(color: border),
+          boxShadow: AppShadows.soft(Colors.black),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Container(
+              width: 44,
+              height: 44,
+              decoration: BoxDecoration(
+                color: color.withOpacity(isDark ? 0.2 : 0.1),
+                borderRadius: AppRadius.mdRadius,
+              ),
+              child: Icon(icon, color: color, size: 22),
+            ),
+            const SizedBox(height: AppSpacing.md),
+            Text(
+              title,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(
+                fontSize: 15,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              subtitle,
+              maxLines: 2,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(fontSize: 12, color: textSecondary, height: 1.3),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRentalCategories(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    final categories = _rentalCategories();
+
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: 'Sewa Alat',
+            subtitle: 'Pilih basecamp lalu lihat perlengkapannya',
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_isApiLoading)
+            _buildRentalLoading(isDark)
+          else if (categories.isEmpty)
+            _buildRentalEmpty(isDark)
+          else
+            LayoutBuilder(
+              builder: (context, constraints) {
+                final itemWidth = (constraints.maxWidth - AppSpacing.md) / 2;
+                return Wrap(
+                  spacing: AppSpacing.md,
+                  runSpacing: AppSpacing.md,
+                  children: categories
+                      .map(
+                        (c) => SizedBox(
+                          width: itemWidth,
+                          child: _buildCategoryCard(c, isDark),
+                        ),
+                      )
+                      .toList(),
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  List<_CategoryItem> _rentalCategories() {
+    final grouped = <String, int>{};
+    for (final item in semuaPeralatanData) {
+      final category = item['category']?.toString();
+      if (category == null || category.isEmpty) continue;
+      grouped[category] = (grouped[category] ?? 0) + 1;
+    }
+
+    final colors = [
+      AppColors.primary,
+      AppColors.info,
+      AppColors.accent,
+      AppColors.success,
+    ];
+
+    final result = <_CategoryItem>[];
+    var index = 0;
+    for (final entry in grouped.entries) {
+      if (index >= 4) break;
+      result.add(
+        _CategoryItem(
+          entry.key,
+          equipmentCategoryIcon(entry.key),
+          colors[index % colors.length],
+          count: entry.value,
+        ),
+      );
+      index++;
+    }
+    return result;
+  }
+
+  Widget _buildRentalLoading(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
+      ),
+      child: const Row(
+        children: [
+          SizedBox(
+            width: 18,
+            height: 18,
+            child: CircularProgressIndicator(strokeWidth: 2),
+          ),
+          SizedBox(width: 12),
+          Text('Memuat perlengkapan...', style: TextStyle(fontSize: 12)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRentalEmpty(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            LucideIcons.package,
+            size: 22,
+            color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Belum ada perlengkapan',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  'Basecamp belum menambahkan alat untuk disewa.',
+                  style: TextStyle(fontSize: 11, color: textSecondary),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildCategoryCard(_CategoryItem item, bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        borderRadius: AppRadius.lgRadius,
+        onTap: () {
+          Navigator.push(
+            context,
+            MaterialPageRoute(
+              builder: (context) => DaftarBasecampPage(
+                purpose: BasecampPurpose.sewa,
+                kategori: item.label,
+              ),
+            ),
+          );
+        },
+        child: Container(
+          padding: const EdgeInsets.all(AppSpacing.md),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: AppRadius.lgRadius,
+            border: Border.all(color: border),
+          ),
+          child: Row(
+            children: [
+              Container(
+                width: 42,
+                height: 42,
+                decoration: BoxDecoration(
+                  color: item.color.withOpacity(isDark ? 0.18 : 0.1),
+                  borderRadius: BorderRadius.circular(12),
+                ),
+                child: Icon(item.icon, size: 20, color: item.color),
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      item.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      item.count > 0
+                          ? '${item.count} perlengkapan'
+                          : 'Lihat pilihan',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(fontSize: 11, color: textSecondary),
+                    ),
+                  ],
+                ),
+              ),
+              Icon(
+                LucideIcons.chevronRight,
+                size: 16,
+                color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildRekomendasiSection(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.xxl),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+            child: SectionHeader(
+              title: 'Rekomendasi untukmu',
+              subtitle: 'Dipilih berdasarkan profil & riwayat pendakianmu',
+              trailing: IconButton(
+                tooltip: 'Perbarui rekomendasi',
+                onPressed: _isRekomendasiLoading
+                    ? null
+                    : () => _fetchRekomendasi(refresh: true),
+                icon: _isRekomendasiLoading
+                    ? const SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Icon(
+                        LucideIcons.refreshCw,
+                        size: 18,
+                        color: isDark
+                            ? AppColors.darkTextSecondary
+                            : AppColors.textSecondary,
+                      ),
+              ),
+            ),
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_isRekomendasiLoading)
+            const SizedBox(
+              height: 140,
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else
+            SizedBox(
+              height: 224,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.page,
+                ),
+                itemCount: rekomendasiData.length,
+                separatorBuilder: (context, index) =>
+                    const SizedBox(width: AppSpacing.md),
+                itemBuilder: (context, index) {
+                  return _buildRekomendasiCard(
+                    context,
+                    rekomendasiData[index],
+                    isDark,
+                  );
+                },
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildGunungSection(
+    bool isDark,
+    Color textPrimary,
+    Color textSecondary,
+    Color surface,
+    Color border,
+  ) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: AppSpacing.page),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SectionHeader(
+            title: 'Daftar Gunung',
+            subtitle: 'Temukan destinasi pendakian terbaik',
+            actionLabel: 'Lihat semua',
+            onAction: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (context) => const DaftarGunungPage(),
+                ),
+              );
+            },
+          ),
+          const SizedBox(height: AppSpacing.md),
+          if (_isApiLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 40),
+              child: Center(child: CircularProgressIndicator()),
+            )
+          else if (semuaGunungData.isEmpty)
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(AppSpacing.xl),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: AppRadius.lgRadius,
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                children: [
+                  Icon(LucideIcons.mountain, size: 36, color: textSecondary),
+                  const SizedBox(height: AppSpacing.sm),
+                  Text(
+                    'Belum ada data gunung aktif.',
+                    style: TextStyle(fontSize: 13, color: textSecondary),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            )
+          else
+            GridView.builder(
+              padding: EdgeInsets.zero,
+              physics: const NeverScrollableScrollPhysics(),
+              shrinkWrap: true,
+              itemCount: semuaGunungData.length,
+              gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                crossAxisCount: 2,
+                childAspectRatio: 0.78,
+                crossAxisSpacing: AppSpacing.md,
+                mainAxisSpacing: AppSpacing.md,
+              ),
+              itemBuilder: (context, index) {
+                return _buildGunungCard(
+                  context,
+                  semuaGunungData[index],
+                  isDark,
+                );
+              },
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFotoGunung(dynamic raw, bool isDark) {
+    return AppNetworkImage(raw: raw, fit: BoxFit.cover);
   }
 
   Widget _buildRekomendasiCard(
@@ -825,21 +1357,24 @@ class _HomePageState extends State<HomePage> {
     final reason = item['reason']?.toString();
     final nama = item['nama'] ?? "Gunung";
     final lokasi = item['lokasi']?.toString() ?? "";
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return GestureDetector(
       onTap: () => _openGunungWithEvent(item, 'home'),
       child: Container(
-        width: 200,
+        width: 220,
         decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(14),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.25 : 0.05),
-              blurRadius: 10,
-              offset: const Offset(0, 4),
-            ),
-          ],
+          color: surface,
+          borderRadius: AppRadius.lgRadius,
+          border: Border.all(color: border),
+          boxShadow: AppShadows.soft(Colors.black),
         ),
         clipBehavior: Clip.antiAlias,
         child: Column(
@@ -848,70 +1383,144 @@ class _HomePageState extends State<HomePage> {
             Stack(
               children: [
                 SizedBox(
-                  height: 95,
+                  height: 110,
                   width: double.infinity,
                   child: _buildFotoGunung(item['foto_utama'], isDark),
                 ),
                 Positioned(
-                  top: 8,
-                  left: 8,
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 7,
-                      vertical: 3,
-                    ),
-                    decoration: BoxDecoration(
-                      color: Colors.white.withOpacity(0.92),
-                      borderRadius: BorderRadius.circular(6),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.auto_awesome,
-                          size: 10,
-                          color: Color(0xFF2F4B7C),
-                        ),
-                        SizedBox(width: 3),
-                        Text(
-                          "Rekomendasi AI",
-                          style: TextStyle(
-                            fontSize: 8.5,
-                            fontWeight: FontWeight.bold,
-                            color: Color(0xFF2F4B7C),
-                          ),
-                        ),
-                      ],
-                    ),
+                  top: 10,
+                  left: 10,
+                  child: StatusBadge(
+                    label: 'Rekomendasi AI',
+                    tone: BadgeTone.primary,
+                    icon: LucideIcons.sparkles,
+                    compact: true,
                   ),
                 ),
                 if (matchScore != null)
                   Positioned(
-                    top: 8,
-                    right: 8,
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 6,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: const Color(0xFFF3E03B),
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        "$matchScore%",
-                        style: const TextStyle(
-                          fontSize: 9,
-                          fontWeight: FontWeight.bold,
-                          color: Color(0xFF2F4B7C),
-                        ),
-                      ),
+                    top: 10,
+                    right: 10,
+                    child: StatusBadge(
+                      label: '$matchScore%',
+                      tone: BadgeTone.warning,
+                      compact: true,
                     ),
                   ),
               ],
             ),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(AppSpacing.md),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      nama,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w700,
+                        color: textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    Row(
+                      children: [
+                        Icon(
+                          LucideIcons.mapPin,
+                          size: 12,
+                          color: textSecondary,
+                        ),
+                        const SizedBox(width: 4),
+                        Expanded(
+                          child: Text(
+                            lokasi.isNotEmpty ? lokasi : '-',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                    if (reason != null && reason.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Text(
+                        reason,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 11,
+                          height: 1.35,
+                          color: textSecondary,
+                        ),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildGunungCard(BuildContext context, dynamic data, bool isDark) {
+    final nama = data['nama'] ?? "Gunung";
+    final lokasi = (data['lokasi']?.toString().trim().isNotEmpty ?? false)
+        ? data['lokasi']
+        : "Lokasi belum tersedia";
+    final fotoUtamaRaw = data['foto_utama'];
+    final rec = _recFor(data);
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return InkWell(
+      onTap: () => _openGunungWithEvent(data, 'home-grid'),
+      borderRadius: AppRadius.lgRadius,
+      child: Container(
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: AppRadius.lgRadius,
+          border: Border.all(color: border),
+          boxShadow: AppShadows.soft(Colors.black),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Expanded(
+              child: Stack(
+                fit: StackFit.expand,
+                children: [
+                  _buildFotoGunung(fotoUtamaRaw, isDark),
+                  if (rec != null)
+                    const Positioned(
+                      top: 10,
+                      left: 10,
+                      child: StatusBadge(
+                        label: 'AI Pick',
+                        tone: BadgeTone.warning,
+                        icon: LucideIcons.sparkles,
+                        compact: true,
+                      ),
+                    ),
+                ],
+              ),
+            ),
             Padding(
-              padding: const EdgeInsets.fromLTRB(10, 8, 10, 8),
+              padding: const EdgeInsets.all(AppSpacing.md),
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
@@ -920,48 +1529,26 @@ class _HomePageState extends State<HomePage> {
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF1E3A8A),
+                      fontWeight: FontWeight.w700,
+                      fontSize: 14,
+                      color: textPrimary,
                     ),
                   ),
-                  const SizedBox(height: 2),
+                  const SizedBox(height: 4),
                   Row(
                     children: [
-                      Icon(
-                        Icons.location_on,
-                        size: 11,
-                        color: Colors.grey[400],
-                      ),
-                      const SizedBox(width: 3),
+                      Icon(LucideIcons.mapPin, size: 12, color: textSecondary),
+                      const SizedBox(width: 4),
                       Expanded(
                         child: Text(
-                          lokasi.isNotEmpty ? lokasi : "-",
+                          lokasi,
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: TextStyle(
-                            fontSize: 10,
-                            color: isDark
-                                ? Colors.grey[400]
-                                : const Color(0xFF666666),
-                          ),
+                          style: TextStyle(fontSize: 12, color: textSecondary),
                         ),
                       ),
                     ],
                   ),
-                  if (reason != null && reason.isNotEmpty) ...[
-                    const SizedBox(height: 4),
-                    Text(
-                      reason,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: TextStyle(
-                        fontSize: 9.5,
-                        height: 1.25,
-                        color: isDark ? Colors.grey[400] : Colors.grey[600],
-                      ),
-                    ),
-                  ],
                 ],
               ),
             ),
@@ -970,124 +1557,13 @@ class _HomePageState extends State<HomePage> {
       ),
     );
   }
+}
 
-  Widget gunungCardNew(BuildContext context, dynamic data) {
-    String nama = data['nama'] ?? "Gunung";
-    String lokasi = (data['lokasi']?.toString().trim().isNotEmpty ?? false)
-        ? data['lokasi']
-        : "Lokasi belum tersedia";
-    dynamic fotoUtamaRaw = data['foto_utama'];
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final rec = _recFor(data);
+class _CategoryItem {
+  const _CategoryItem(this.label, this.icon, this.color, {this.count = 0});
 
-    return GestureDetector(
-      onTap: () => _openGunungWithEvent(data, 'home-grid'),
-      child: Container(
-        decoration: BoxDecoration(
-          color: Theme.of(context).cardColor,
-          borderRadius: BorderRadius.circular(8),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withOpacity(isDark ? 0.2 : 0.02),
-              blurRadius: 5,
-              offset: const Offset(0, 2),
-            ),
-          ],
-        ),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Expanded(
-              flex: 3,
-              child: Stack(
-                fit: StackFit.expand,
-                children: [
-                  ClipRRect(
-                    borderRadius: const BorderRadius.vertical(
-                      top: Radius.circular(8),
-                    ),
-                    child: SizedBox(
-                      width: double.infinity,
-                      child: _buildFotoGunung(fotoUtamaRaw, isDark),
-                    ),
-                  ),
-                  if (rec != null)
-                    Positioned(
-                      top: 4,
-                      left: 4,
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 5,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: const Color(0xFFF3E03B),
-                          borderRadius: BorderRadius.circular(5),
-                        ),
-                        child: const Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Icon(
-                              Icons.auto_awesome,
-                              size: 8,
-                              color: Color(0xFF2F4B7C),
-                            ),
-                            SizedBox(width: 2),
-                            Text(
-                              "AI",
-                              style: TextStyle(
-                                fontSize: 7.5,
-                                fontWeight: FontWeight.bold,
-                                color: Color(0xFF2F4B7C),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            Expanded(
-              flex: 2,
-              child: Padding(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 6.0,
-                  vertical: 4.0,
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    Text(
-                      nama,
-                      style: TextStyle(
-                        fontWeight: FontWeight.bold,
-                        fontSize: 11,
-                        color: isDark ? Colors.white : const Color(0xFF1E3A8A),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      lokasi,
-                      style: TextStyle(
-                        fontSize: 9,
-                        color: isDark
-                            ? Colors.grey[400]
-                            : const Color(0xFF666666),
-                      ),
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
-  }
+  final String label;
+  final IconData icon;
+  final Color color;
+  final int count;
 }

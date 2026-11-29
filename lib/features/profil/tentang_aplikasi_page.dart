@@ -1,5 +1,6 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
+import '../../theme/app_theme.dart';
 
 class TentangAplikasiPage extends StatelessWidget {
   const TentangAplikasiPage({super.key});
@@ -7,111 +8,111 @@ class TentangAplikasiPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    final backgroundColor = isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
-    final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-    final dividerColor = isDark ? const Color(0xFF38383A) : const Color(0xFFE5E5EA);
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: cardColor,
+        backgroundColor: bg,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         title: Text(
-          "Tentang Aplikasi",
+          'Tentang aplikasi',
           style: TextStyle(
-            color: isDark ? Colors.white : Colors.black,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+            color: textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          child: const Icon(CupertinoIcons.chevron_back, size: 24, color: Color(0xFF2F4B7C)),
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: textPrimary,
+          ),
           onPressed: () => Navigator.pop(context),
-        ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(0.5),
-          child: Container(color: dividerColor, height: 0.5),
         ),
       ),
       body: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 24),
-        child: Center(
-          child: Column(
-            mainAxisAlignment: MainAxisAlignment.center,
-            children: [
-              const Spacer(),
-              
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(22),
-                  boxShadow: [
-                    BoxShadow(
-                      color: Colors.black.withOpacity(0.04),
-                      blurRadius: 20,
-                      offset: const Offset(0, 4),
-                    )
-                  ]
-                ),
-                child: Image.asset(
-                  'assets/images/logosummitgo.png', 
-                  height: 85, 
-                  errorBuilder: (c, e, s) => Icon(
-                    CupertinoIcons.compass, // Ganti ke Kompas petualangan yang valid di iOS
-                    size: 80, 
-                    color: isDark ? const Color(0xFF2F4B7C) : const Color(0xFF2F4B7C),
-                  ),
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          children: [
+            const SizedBox(height: 24),
+            Container(
+              padding: const EdgeInsets.all(24),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: BorderRadius.circular(28),
+                border: Border.all(color: border),
+                boxShadow: isDark ? null : AppShadows.soft(Colors.black),
+              ),
+              child: Image.asset(
+                'assets/images/logosummitgo.png',
+                height: 88,
+                errorBuilder: (c, e, s) => Icon(
+                  Icons.terrain_rounded,
+                  size: 72,
+                  color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
                 ),
               ),
-              const SizedBox(height: 20),
-              
-              Text(
-                "SummitGo App", 
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'SummitGo App',
+              style: TextStyle(
+                fontSize: 26,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+                letterSpacing: -0.5,
+              ),
+            ),
+            const SizedBox(height: 6),
+            Text(
+              'Versi 1.0.0 (Production)',
+              style: TextStyle(
+                color: textSecondary,
+                fontSize: 14,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 28),
+            Container(
+              width: double.infinity,
+              padding: const EdgeInsets.all(20),
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: AppRadius.lgRadius,
+                border: Border.all(color: border),
+              ),
+              child: Text(
+                'SummitGo adalah platform booking online tiket pendakian gunung yang memudahkan pendaki melakukan registrasi basecamp, pengelolaan izin administrasi, dan pembayaran digital secara aman dan efisien.',
+                textAlign: TextAlign.center,
                 style: TextStyle(
-                  fontSize: 24, 
-                  fontWeight: FontWeight.bold, 
-                  color: isDark ? Colors.white : const Color(0xFF1C1C1E),
-                  letterSpacing: -0.5
+                  fontSize: 14,
+                  color: textSecondary,
+                  height: 1.7,
                 ),
               ),
-              const SizedBox(height: 4),
-              Text(
-                "Versi 1.0.0 (Production)", 
-                style: TextStyle(color: Colors.grey[500], fontSize: 14, fontWeight: FontWeight.w400),
+            ),
+            const Spacer(),
+            Text(
+              '© 2026 SummitGo Indonesia. All Rights Reserved.',
+              style: TextStyle(
+                color: textSecondary.withOpacity(0.8),
+                fontSize: 12,
               ),
-              
-              const SizedBox(height: 30),
-              
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: cardColor,
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: Text(
-                  "SummitGo adalah aplikasi platform booking online tiket pendakian gunung yang mempermudah para pendaki untuk melakukan registrasi basecamp, pengelolaan izin administrasi, dan sistem pembayaran digital secara aman dan efisien.",
-                  textAlign: TextAlign.center,
-                  style: TextStyle(
-                    fontSize: 14, 
-                    color: isDark ? Colors.grey[300] : const Color(0xFF3A3A3C), 
-                    height: 1.6,
-                  ),
-                ),
-              ),
-              
-              const Spacer(),
-              
-              Text(
-                "© 2026 SummitGo Indonesia. All Rights Reserved.", 
-                style: TextStyle(color: Colors.grey[600], fontSize: 12, letterSpacing: -0.1),
-              ),
-              const SizedBox(height: 24),
-            ],
-          ),
+              textAlign: TextAlign.center,
+            ),
+          ],
         ),
       ),
     );

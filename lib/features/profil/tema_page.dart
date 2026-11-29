@@ -1,6 +1,7 @@
-import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
+
 import '../../main.dart';
+import '../../theme/app_theme.dart';
 
 class TemaPage extends StatefulWidget {
   const TemaPage({super.key});
@@ -13,120 +14,215 @@ class _TemaPageState extends State<TemaPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    
-    final backgroundColor = isDark ? const Color(0xFF000000) : const Color(0xFFF2F2F7);
-    final cardColor = isDark ? const Color(0xFF1C1C1E) : Colors.white;
-    final dividerColor = isDark ? const Color(0xFF38383A) : const Color(0xFFE5E5EA);
-    
-    String currentTheme = themeNotifier.isDarkMode ? "Gelap" : "Terang";
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    final currentTheme = themeNotifier.isDarkMode ? 'Gelap' : 'Terang';
 
     return Scaffold(
-      backgroundColor: backgroundColor,
+      backgroundColor: bg,
       appBar: AppBar(
-        backgroundColor: cardColor,
+        backgroundColor: bg,
         elevation: 0,
+        scrolledUnderElevation: 0,
         centerTitle: true,
         title: Text(
-          "Pengaturan Tema",
+          'Pengaturan tema',
           style: TextStyle(
-            color: isDark ? Colors.white : Colors.black,
-            fontSize: 17,
-            fontWeight: FontWeight.w600,
+            color: textPrimary,
+            fontSize: 18,
+            fontWeight: FontWeight.w700,
           ),
         ),
-        leading: CupertinoButton(
-          padding: EdgeInsets.zero,
-          child: const Icon(CupertinoIcons.chevron_back, size: 24, color: Color(0xFF2F4B7C)),
+        leading: IconButton(
+          icon: Icon(
+            Icons.arrow_back_ios_new_rounded,
+            size: 20,
+            color: textPrimary,
+          ),
           onPressed: () => Navigator.pop(context),
         ),
-        bottom: PreferredSize(
-          preferredSize: const Size.fromHeight(0.5),
-          child: Container(color: dividerColor, height: 0.5),
+      ),
+      body: Padding(
+        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              'Pilih tema aplikasi',
+              style: TextStyle(
+                fontSize: 14,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+              ),
+            ),
+            const SizedBox(height: 10),
+            Container(
+              decoration: BoxDecoration(
+                color: surface,
+                borderRadius: AppRadius.lgRadius,
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                children: [
+                  _ThemeOption(
+                    title: 'Mode terang',
+                    subtitle: 'Tampilan cerah untuk penggunaan siang hari',
+                    icon: Icons.light_mode_outlined,
+                    isSelected: currentTheme == 'Terang',
+                    isDark: isDark,
+                    showDivider: true,
+                    onTap: () {
+                      setState(() {
+                        themeNotifier.toggleTheme(false);
+                      });
+                    },
+                  ),
+                  _ThemeOption(
+                    title: 'Mode gelap',
+                    subtitle: 'Tampilan nyaman untuk kondisi minim cahaya',
+                    icon: Icons.dark_mode_outlined,
+                    isSelected: currentTheme == 'Gelap',
+                    isDark: isDark,
+                    showDivider: false,
+                    onTap: () {
+                      setState(() {
+                        themeNotifier.toggleTheme(true);
+                      });
+                    },
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 12),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4),
+              child: Text(
+                'Preferensi tema akan diterapkan di seluruh aplikasi.',
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: textSecondary,
+                ),
+              ),
+            ),
+          ],
         ),
       ),
-      body: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const SizedBox(height: 24),
-          _buildSectionHeader("PILIH TEMA APLIKASI"),
-          
-          Container(
-            margin: const EdgeInsets.symmetric(horizontal: 16),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Column(
+    );
+  }
+}
+
+class _ThemeOption extends StatelessWidget {
+  const _ThemeOption({
+    required this.title,
+    required this.subtitle,
+    required this.icon,
+    required this.isSelected,
+    required this.isDark,
+    required this.showDivider,
+    required this.onTap,
+  });
+
+  final String title;
+  final String subtitle;
+  final IconData icon;
+  final bool isSelected;
+  final bool isDark;
+  final bool showDivider;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final active = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+
+    return Column(
+      children: [
+        InkWell(
+          onTap: onTap,
+          borderRadius: AppRadius.lgRadius,
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
               children: [
-                _buildiOSSelectionRow(
-                  title: "Mode Terang (Light Mode)",
-                  isSelected: currentTheme == "Terang",
-                  isDark: isDark,
-                  onTap: () {
-                    setState(() {
-                      themeNotifier.toggleTheme(false);
-                    });
-                  },
+                Container(
+                  width: 40,
+                  height: 40,
+                  decoration: BoxDecoration(
+                    color: active.withOpacity(isDark ? 0.16 : 0.1),
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  child: Icon(icon, color: active, size: 20),
                 ),
-                Container(margin: const EdgeInsets.only(left: 16), color: dividerColor, height: 0.5),
-                _buildiOSSelectionRow(
-                  title: "Mode Gelap (Dark Mode)",
-                  isSelected: currentTheme == "Gelap",
-                  isDark: isDark,
-                  onTap: () {
-                    setState(() {
-                      themeNotifier.toggleTheme(true);
-                    });
-                  },
+                const SizedBox(width: 14),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        title,
+                        style: TextStyle(
+                          fontSize: 15,
+                          fontWeight: FontWeight.w600,
+                          color: textPrimary,
+                        ),
+                      ),
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: textSecondary,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 12),
+                AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  width: 22,
+                  height: 22,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    color: isSelected ? active : Colors.transparent,
+                    border: Border.all(
+                      color: isSelected ? active : border,
+                      width: 1.8,
+                    ),
+                  ),
+                  child: isSelected
+                      ? Icon(
+                          Icons.check,
+                          size: 14,
+                          color: isDark
+                              ? const Color(0xFF082033)
+                              : Colors.white,
+                        )
+                      : null,
                 ),
               ],
             ),
           ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
-    return Padding(
-      padding: const EdgeInsets.only(left: 32, bottom: 8, top: 8),
-      child: Text(
-        title,
-        style: TextStyle(fontSize: 12, fontWeight: FontWeight.w400, color: Colors.grey[500], letterSpacing: 0.4),
-      ),
-    );
-  }
-
-  Widget _buildiOSSelectionRow({
-    required String title,
-    required bool isSelected,
-    required bool isDark,
-    required VoidCallback onTap,
-  }) {
-    return InkWell(
-      onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-        child: Row(
-          mainAxisAlignment: MainAxisAlignment.spaceBetween,
-          children: [
-            Text(
-              title,
-              style: TextStyle(
-                fontSize: 16,
-                color: isDark ? Colors.white : Colors.black,
-              ),
-            ),
-            if (isSelected)
-              const Icon(
-                CupertinoIcons.check_mark,
-                color: Color(0xFF2F4B7C),
-                size: 20,
-              ),
-          ],
         ),
-      ),
+        if (showDivider)
+          Divider(height: 1, indent: 70, endIndent: 16, color: border),
+      ],
     );
   }
 }

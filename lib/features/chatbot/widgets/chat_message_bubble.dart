@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_markdown/flutter_markdown.dart';
 
+import '../../../theme/app_theme.dart';
 import '../models/chatbot_message.dart';
 
 class ChatMessageBubble extends StatelessWidget {
@@ -12,87 +13,125 @@ class ChatMessageBubble extends StatelessWidget {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isUser = message.isUser;
-    final bgColor = isUser
-        ? const Color(0xFF2F4B7C)
-        : (isDark ? const Color(0xFF1E1E1E) : Colors.white);
-    final fgColor = isUser
-        ? Colors.white
-        : (isDark ? Colors.white : const Color(0xFF1F2937));
+    final userBg = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+    final userFg = isDark ? const Color(0xFF082033) : Colors.white;
+    final assistantBg = isDark ? AppColors.darkSurface : AppColors.surface;
+    final assistantFg = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
     final align = isUser ? CrossAxisAlignment.end : CrossAxisAlignment.start;
     final radius = BorderRadius.only(
-      topLeft: const Radius.circular(20),
-      topRight: const Radius.circular(20),
-      bottomLeft: Radius.circular(isUser ? 20 : 6),
-      bottomRight: Radius.circular(isUser ? 6 : 20),
+      topLeft: const Radius.circular(18),
+      topRight: const Radius.circular(18),
+      bottomLeft: Radius.circular(isUser ? 18 : 6),
+      bottomRight: Radius.circular(isUser ? 6 : 18),
     );
 
     final bubble = Container(
       constraints: BoxConstraints(
-        maxWidth: MediaQuery.of(context).size.width * 0.74,
+        maxWidth: MediaQuery.of(context).size.width * 0.76,
       ),
       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
       decoration: BoxDecoration(
-        color: bgColor,
+        color: isUser ? userBg : assistantBg,
         borderRadius: radius,
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: isDark ? 0.18 : 0.05),
-            blurRadius: 10,
-            offset: const Offset(0, 3),
-          ),
-        ],
-        border: isUser
+        border: isUser ? null : Border.all(color: border),
+        boxShadow: isDark
             ? null
-            : Border.all(
-                color: isDark ? Colors.white10 : const Color(0xFFE7EBF3),
-              ),
+            : [
+                BoxShadow(
+                  color: Colors.black.withOpacity(0.03),
+                  blurRadius: 12,
+                  offset: const Offset(0, 4),
+                ),
+              ],
       ),
       child: message.isPending
-          ? _TypingIndicator(color: fgColor.withValues(alpha: 0.7))
+          ? _TypingIndicator(color: assistantFg.withOpacity(0.65))
           : message.isUser || message.isError
-              ? Text(
-                  message.content,
-                  style: TextStyle(
-                    color: message.isError ? Colors.red.shade300 : fgColor,
-                    fontSize: 14.5,
-                    height: 1.45,
-                  ),
-                )
-              : MarkdownBody(
-                  data: message.content,
-                  selectable: true,
-                  styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context)).copyWith(
-                    p: TextStyle(color: fgColor, fontSize: 14.5, height: 1.45),
-                    strong: TextStyle(color: fgColor, fontWeight: FontWeight.w700),
-                    em: TextStyle(color: fgColor, fontStyle: FontStyle.italic),
-                    listBullet: TextStyle(color: fgColor, fontSize: 14.5, height: 1.45),
-                    h1: TextStyle(color: fgColor, fontSize: 20, fontWeight: FontWeight.w700),
-                    h2: TextStyle(color: fgColor, fontSize: 18, fontWeight: FontWeight.w700),
-                    h3: TextStyle(color: fgColor, fontSize: 16, fontWeight: FontWeight.w700),
-                    blockquote: TextStyle(color: fgColor.withValues(alpha: 0.85), fontSize: 14.5, height: 1.45),
+          ? Text(
+              message.content,
+              style: TextStyle(
+                color: message.isError
+                    ? (isDark ? const Color(0xFFF87171) : AppColors.danger)
+                    : (isUser ? userFg : assistantFg),
+                fontSize: 14.5,
+                height: 1.5,
+                fontWeight: FontWeight.w500,
+              ),
+            )
+          : MarkdownBody(
+              data: message.content,
+              selectable: true,
+              styleSheet: MarkdownStyleSheet.fromTheme(Theme.of(context))
+                  .copyWith(
+                    p: TextStyle(
+                      color: assistantFg,
+                      fontSize: 14.5,
+                      height: 1.5,
+                    ),
+                    strong: TextStyle(
+                      color: assistantFg,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    em: TextStyle(
+                      color: assistantFg,
+                      fontStyle: FontStyle.italic,
+                    ),
+                    listBullet: TextStyle(
+                      color: assistantFg,
+                      fontSize: 14.5,
+                      height: 1.5,
+                    ),
+                    h1: TextStyle(
+                      color: assistantFg,
+                      fontSize: 20,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    h2: TextStyle(
+                      color: assistantFg,
+                      fontSize: 18,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    h3: TextStyle(
+                      color: assistantFg,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    blockquote: TextStyle(
+                      color: assistantFg.withOpacity(0.85),
+                      fontSize: 14.5,
+                      height: 1.5,
+                    ),
                     code: TextStyle(
-                      color: fgColor,
-                      backgroundColor: isDark ? Colors.white10 : const Color(0xFFF3F4F6),
+                      color: assistantFg,
+                      backgroundColor: isDark
+                          ? AppColors.darkFieldFill
+                          : AppColors.fieldFill,
                       fontSize: 13.5,
                     ),
                     codeblockDecoration: BoxDecoration(
-                      color: isDark ? Colors.white10 : const Color(0xFFF3F4F6),
-                      borderRadius: BorderRadius.circular(8),
+                      color: isDark
+                          ? AppColors.darkFieldFill
+                          : AppColors.fieldFill,
+                      borderRadius: BorderRadius.circular(AppRadius.sm),
                     ),
                   ),
-                ),
+            ),
     );
 
     final time = _formatTime(message.createdAt);
 
     return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 5),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 5),
       child: Column(
         crossAxisAlignment: align,
         children: [
           Row(
-            mainAxisAlignment:
-                isUser ? MainAxisAlignment.end : MainAxisAlignment.start,
+            mainAxisAlignment: isUser
+                ? MainAxisAlignment.end
+                : MainAxisAlignment.start,
             crossAxisAlignment: CrossAxisAlignment.end,
             children: [
               if (!isUser) ...[
@@ -107,14 +146,15 @@ class ChatMessageBubble extends StatelessWidget {
             Padding(
               padding: EdgeInsets.only(
                 top: 4,
-                left: isUser ? 0 : 42,
+                left: isUser ? 0 : 40,
                 right: isUser ? 4 : 0,
               ),
               child: Text(
                 time,
                 style: TextStyle(
                   fontSize: 11,
-                  color: isDark ? Colors.grey[500] : Colors.grey[500],
+                  fontWeight: FontWeight.w500,
+                  color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
                 ),
               ),
             ),
@@ -139,16 +179,25 @@ class _AssistantAvatar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Container(
-      width: 30,
-      height: 30,
+      width: 32,
+      height: 32,
       decoration: BoxDecoration(
-        color: const Color(0xFF2F4B7C).withValues(alpha: isDark ? 0.25 : 0.12),
+        gradient: LinearGradient(
+          colors: isDark
+              ? [const Color(0xFF1E3A5F), const Color(0xFF183554)]
+              : [AppColors.primaryContainer, const Color(0xFFE8F1FB)],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
         shape: BoxShape.circle,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
       ),
-      child: const Icon(
-        Icons.support_agent_rounded,
-        size: 18,
-        color: Color(0xFF2F4B7C),
+      child: Icon(
+        Icons.auto_awesome_rounded,
+        size: 16,
+        color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
       ),
     );
   }
@@ -190,14 +239,15 @@ class _TypingIndicatorState extends State<_TypingIndicator>
           mainAxisSize: MainAxisSize.min,
           children: List.generate(3, (i) {
             final t = (_controller.value + (i * 0.2)) % 1.0;
-            final scale = 0.45 + (0.55 * (1 - (2 * (t - 0.5)).abs()).clamp(0.0, 1.0));
+            final scale =
+                0.45 + (0.55 * (1 - (2 * (t - 0.5)).abs()).clamp(0.0, 1.0));
             final opacity = 0.35 + (0.65 * scale);
             return Container(
               margin: EdgeInsets.only(right: i < 2 ? 5 : 0),
-              width: 8,
-              height: 8,
+              width: 7,
+              height: 7,
               decoration: BoxDecoration(
-                color: widget.color.withValues(alpha: opacity),
+                color: widget.color.withOpacity(opacity),
                 shape: BoxShape.circle,
               ),
             );

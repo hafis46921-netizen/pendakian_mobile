@@ -3,6 +3,9 @@ import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
+import '../../widgets/status_badge.dart';
 import 'tracking_service.dart';
 
 class TrackingPage extends StatefulWidget {
@@ -109,10 +112,7 @@ class _TrackingPageState extends State<TrackingPage> {
         final proceed = await showDialog<bool>(
           context: context,
           builder: (context) => AlertDialog(
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(18),
-            ),
-            title: const Text('Masih Jauh dari Basecamp'),
+            title: const Text('Masih jauh dari basecamp'),
             content: Text(
               'Anda terdeteksi sekitar ${_formatDistance(check.distanceM)} '
               'dari basecamp.\n\n'
@@ -125,14 +125,8 @@ class _TrackingPageState extends State<TrackingPage> {
                 child: const Text('Batal'),
               ),
               ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2F4B7C),
-                ),
                 onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  'Tetap Mulai',
-                  style: TextStyle(color: Colors.white),
-                ),
+                child: const Text('Tetap mulai'),
               ),
             ],
           ),
@@ -163,10 +157,7 @@ class _TrackingPageState extends State<TrackingPage> {
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
-        title: const Text('Hentikan Tracking?'),
+        title: const Text('Hentikan tracking?'),
         content: const Text(
           'Lokasi Anda tidak akan dibagikan lagi ke admin basecamp. '
           'Pendakian tetap bisa dilanjutkan, namun admin tidak bisa '
@@ -178,12 +169,12 @@ class _TrackingPageState extends State<TrackingPage> {
             child: const Text('Batal'),
           ),
           ElevatedButton(
-            style: ElevatedButton.styleFrom(backgroundColor: Colors.red),
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text(
-              'Hentikan',
-              style: TextStyle(color: Colors.white),
+            style: ElevatedButton.styleFrom(
+              backgroundColor: AppColors.danger,
+              foregroundColor: Colors.white,
             ),
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hentikan'),
           ),
         ],
       ),
@@ -194,9 +185,9 @@ class _TrackingPageState extends State<TrackingPage> {
     await _service.stopTracking();
     if (!mounted) return;
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Tracking dihentikan.')),
-    );
+    ScaffoldMessenger.of(
+      context,
+    ).showSnackBar(const SnackBar(content: Text('Tracking dihentikan.')));
   }
 
   Future<void> _showLocationHelp(TrackingException error) async {
@@ -209,13 +200,10 @@ class _TrackingPageState extends State<TrackingPage> {
     await showDialog<void>(
       context: context,
       builder: (context) => AlertDialog(
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(18),
-        ),
         title: Text(
           error.locationServiceDisabled
               ? 'Aktifkan GPS'
-              : 'Izin Lokasi Diperlukan',
+              : 'Izin lokasi diperlukan',
         ),
         content: Text(error.message),
         actions: [
@@ -234,8 +222,8 @@ class _TrackingPageState extends State<TrackingPage> {
             },
             child: Text(
               error.locationServiceDisabled
-                  ? 'Buka Pengaturan Lokasi'
-                  : 'Buka Pengaturan Aplikasi',
+                  ? 'Buka pengaturan lokasi'
+                  : 'Buka pengaturan aplikasi',
             ),
           ),
         ],
@@ -247,22 +235,16 @@ class _TrackingPageState extends State<TrackingPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isActive = _service.sessionId != null && _service.isTracking;
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
 
     return Scaffold(
-      backgroundColor: isDark ? Colors.black : const Color(0xFFF4F6F9),
-      appBar: AppBar(
-        title: const Text(
-          'Lacak Pendakian',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: const Color(0xFF2F4B7C),
-        foregroundColor: Colors.white,
-      ),
+      backgroundColor: bg,
+      appBar: AppBar(title: const Text('Lacak pendakian')),
       body: _loading
           ? const Center(child: CircularProgressIndicator())
           : isActive
-              ? _buildMapView(isDark)
-              : _buildStartView(isDark),
+          ? _buildMapView(isDark)
+          : _buildStartView(isDark),
     );
   }
 
@@ -270,66 +252,67 @@ class _TrackingPageState extends State<TrackingPage> {
     final booking = _service.activeBooking;
     final basecamp = _service.basecampName ?? widget.basecampLabel;
     final gunung = _service.mountainName;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(20),
+      padding: const EdgeInsets.all(AppSpacing.page),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          const SizedBox(height: 10),
           Container(
             padding: const EdgeInsets.all(24),
             decoration: BoxDecoration(
-              color: Theme.of(context).cardColor,
-              borderRadius: BorderRadius.circular(24),
-              boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(isDark ? 0.3 : 0.06),
-                  blurRadius: 16,
-                  offset: const Offset(0, 8),
-                ),
-              ],
+              color: surface,
+              borderRadius: AppRadius.xlRadius,
+              border: Border.all(color: border),
             ),
             child: Column(
               children: [
                 Container(
-                  padding: const EdgeInsets.all(18),
+                  width: 72,
+                  height: 72,
                   decoration: BoxDecoration(
-                    color: const Color(0xFF2F4B7C).withOpacity(0.1),
+                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.08),
                     shape: BoxShape.circle,
                   ),
-                  child: const Icon(
-                    Icons.my_location,
-                    size: 42,
-                    color: Color(0xFF2F4B7C),
+                  child: Icon(
+                    Icons.my_location_rounded,
+                    size: 34,
+                    color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
                   ),
                 ),
                 const SizedBox(height: 18),
-                const Text(
-                  'Siap Memulai Pendakian?',
+                Text(
+                  'Siap memulai pendakian?',
                   textAlign: TextAlign.center,
                   style: TextStyle(
                     fontSize: 20,
-                    fontWeight: FontWeight.bold,
+                    fontWeight: FontWeight.w800,
+                    color: textPrimary,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  'Aktifkan tracking agar admin basecamp dapat memantau '
-                  'posisi Anda selama pendakian. Lokasi hanya dibagikan '
-                  'saat tracking aktif dan berhenti setelah Anda menekan '
-                  'tombol hentikan atau setelah checkout.',
+                  'Aktifkan tracking agar admin basecamp dapat memantau posisi Anda selama pendakian. Lokasi hanya dibagikan saat tracking aktif dan berhenti setelah Anda menekan tombol hentikan atau setelah checkout.',
                   textAlign: TextAlign.center,
                   style: TextStyle(
-                    fontSize: 12,
-                    height: 1.5,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    fontSize: 13,
+                    height: 1.55,
+                    color: textSecondary,
                   ),
                 ),
                 const SizedBox(height: 20),
                 if (basecamp != null || gunung != null)
                   _infoRow(
-                    Icons.terrain,
+                    Icons.terrain_rounded,
                     '${gunung ?? 'Gunung'}${basecamp != null ? ' • $basecamp' : ''}',
                     isDark,
                   ),
@@ -347,82 +330,68 @@ class _TrackingPageState extends State<TrackingPage> {
                     isDark,
                   ),
                 const SizedBox(height: 22),
-                SizedBox(
-                  width: double.infinity,
-                  height: 50,
-                  child: ElevatedButton.icon(
-                    onPressed: _starting ? null : _startTracking,
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: const Color(0xFF2F4B7C),
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(14),
-                      ),
-                    ),
-                    icon: _starting
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(
-                            Icons.play_arrow_rounded,
-                            color: Colors.white,
-                          ),
-                    label: Text(
-                      _starting ? 'Menyiapkan GPS...' : 'Mulai Lacak',
-                      style: const TextStyle(
-                        color: Colors.white,
-                        fontWeight: FontWeight.bold,
-                        fontSize: 15,
-                      ),
-                    ),
-                  ),
+                PrimaryButton(
+                  label: _starting ? 'Menyiapkan GPS...' : 'Mulai lacak',
+                  icon: _starting ? null : Icons.play_arrow_rounded,
+                  isLoading: _starting,
+                  onPressed: _starting ? null : _startTracking,
                 ),
               ],
             ),
           ),
           if (_error != null) ...[
-            const SizedBox(height: 16),
+            const SizedBox(height: AppSpacing.lg),
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: Colors.red.withOpacity(0.08),
-                borderRadius: BorderRadius.circular(12),
-                border: Border.all(color: Colors.red.withOpacity(0.2)),
+                color: AppColors.danger.withOpacity(isDark ? 0.12 : 0.08),
+                borderRadius: AppRadius.mdRadius,
+                border: Border.all(
+                  color: AppColors.danger.withOpacity(isDark ? 0.35 : 0.2),
+                ),
               ),
               child: Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Icon(Icons.error_outline, color: Colors.red, size: 20),
+                  const Icon(
+                    Icons.error_outline_rounded,
+                    color: AppColors.danger,
+                    size: 20,
+                  ),
                   const SizedBox(width: 10),
                   Expanded(
                     child: Text(
                       _error!,
-                      style: const TextStyle(fontSize: 12, color: Colors.red),
+                      style: TextStyle(
+                        fontSize: 12,
+                        height: 1.45,
+                        color: isDark
+                            ? const Color(0xFFFCA5A5)
+                            : AppColors.danger,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-            const SizedBox(height: 12),
-            TextButton.icon(
-              onPressed: _refresh,
-              icon: const Icon(Icons.refresh),
-              label: const Text('Muat ulang status tiket'),
+            const SizedBox(height: 8),
+            Align(
+              alignment: Alignment.center,
+              child: TextButton.icon(
+                onPressed: _refresh,
+                icon: const Icon(Icons.refresh_rounded, size: 18),
+                label: const Text('Muat ulang status tiket'),
+              ),
             ),
           ],
-          const SizedBox(height: 20),
+          const SizedBox(height: AppSpacing.lg),
           Text(
-            'Tips: aktifkan GPS dengan akurasi tinggi dan izinkan '
-            'aplikasi berjalan di latar belakang agar tracking tetap '
-            'berjalan saat layar mati.',
+            'Tips: aktifkan GPS dengan akurasi tinggi dan izinkan aplikasi berjalan di latar belakang agar tracking tetap berjalan saat layar mati.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              fontSize: 11,
-              color: isDark ? Colors.grey[500] : Colors.grey[500],
+              fontSize: 12,
+              height: 1.5,
+              color: isDark ? AppColors.darkTextMuted : AppColors.textMuted,
             ),
           ),
         ],
@@ -433,9 +402,8 @@ class _TrackingPageState extends State<TrackingPage> {
   Widget _buildMapView(bool isDark) {
     final fix = _service.lastFix;
     final basecamp = _service.basecampPoint;
-    final center = fix?.latLng ??
-        basecamp ??
-        const LatLng(-2.548926, 118.014863);
+    final center =
+        fix?.latLng ?? basecamp ?? const LatLng(-2.548926, 118.014863);
 
     final markers = <Marker>[
       if (basecamp != null)
@@ -448,17 +416,15 @@ class _TrackingPageState extends State<TrackingPage> {
             decoration: BoxDecoration(
               color: Colors.white,
               shape: BoxShape.circle,
+              border: Border.all(color: AppColors.border),
               boxShadow: [
-                BoxShadow(
-                  color: Colors.black.withOpacity(0.2),
-                  blurRadius: 6,
-                ),
+                BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 8),
               ],
             ),
             child: const Icon(
               Icons.home_work_rounded,
-              color: Color(0xFF2F4B7C),
-              size: 28,
+              color: AppColors.primary,
+              size: 26,
             ),
           ),
         ),
@@ -470,20 +436,20 @@ class _TrackingPageState extends State<TrackingPage> {
           alignment: Alignment.center,
           child: Container(
             decoration: BoxDecoration(
-              color: const Color(0xFF2F4B7C),
+              color: AppColors.primary,
               shape: BoxShape.circle,
               border: Border.all(color: Colors.white, width: 3),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.3),
-                  blurRadius: 8,
+                  color: Colors.black.withOpacity(0.25),
+                  blurRadius: 10,
                 ),
               ],
             ),
             child: const Icon(
               Icons.navigation_rounded,
               color: Colors.white,
-              size: 26,
+              size: 24,
             ),
           ),
         ),
@@ -518,8 +484,8 @@ class _TrackingPageState extends State<TrackingPage> {
                     point: fix.latLng,
                     radius: fix.accuracy ?? 0,
                     useRadiusInMeter: true,
-                    color: Colors.blue.withOpacity(0.10),
-                    borderColor: Colors.blue.withOpacity(0.35),
+                    color: AppColors.info.withOpacity(0.10),
+                    borderColor: AppColors.info.withOpacity(0.35),
                     borderStrokeWidth: 1,
                   ),
                 ],
@@ -530,7 +496,7 @@ class _TrackingPageState extends State<TrackingPage> {
                   Polyline(
                     points: _service.trail,
                     strokeWidth: 4,
-                    color: const Color(0xFF2F4B7C),
+                    color: AppColors.primary,
                     borderColor: Colors.white,
                     borderStrokeWidth: 1.5,
                   ),
@@ -544,44 +510,41 @@ class _TrackingPageState extends State<TrackingPage> {
             ),
           ],
         ),
-
-        // Status atas
-        Positioned(
-          top: 14,
-          left: 14,
-          right: 70,
-          child: _statusBanner(isDark),
-        ),
-
-        // Tombol recenter
+        Positioned(top: 14, left: 14, right: 70, child: _statusBanner(isDark)),
         Positioned(
           top: 14,
           right: 14,
           child: Material(
-            color: Colors.white,
+            color: isDark ? AppColors.darkSurface : AppColors.surface,
             shape: const CircleBorder(),
-            elevation: 3,
-            child: IconButton(
-              tooltip: 'Kembali ke posisi saya',
-              icon: const Icon(Icons.my_location, color: Color(0xFF2F4B7C)),
-              onPressed: () {
+            elevation: 0,
+            child: InkWell(
+              customBorder: const CircleBorder(),
+              onTap: () {
                 final point = _service.currentPoint;
                 if (point != null && _mapReady) {
                   _mapController.move(point, 16);
                   _hasCentered = true;
                 }
               },
+              child: Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                    color: isDark ? AppColors.darkBorder : AppColors.border,
+                  ),
+                ),
+                child: Icon(
+                  Icons.my_location_rounded,
+                  color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+                ),
+              ),
             ),
           ),
         ),
-
-        // Panel info bawah
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: 0,
-          child: _infoPanel(isDark),
-        ),
+        Positioned(left: 0, right: 0, bottom: 0, child: _infoPanel(isDark)),
       ],
     );
   }
@@ -590,48 +553,39 @@ class _TrackingPageState extends State<TrackingPage> {
     final hasPending = _service.hasPendingPoints;
     final syncing = _service.isSyncing;
 
-    final color = hasPending ? Colors.orange : Colors.green;
+    final tone = syncing
+        ? BadgeTone.info
+        : hasPending
+        ? BadgeTone.warning
+        : BadgeTone.success;
     final label = syncing
         ? 'Mengirim lokasi...'
         : hasPending
-            ? 'Menunggu sinyal (${_service.pendingCount} titik)'
-            : 'Tracking aktif';
+        ? 'Menunggu sinyal (${_service.pendingCount} titik)'
+        : 'Tracking aktif';
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
-      decoration: BoxDecoration(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(30),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(0.12),
-            blurRadius: 8,
-            offset: const Offset(0, 3),
-          ),
-        ],
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 9,
-            height: 9,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 8),
-          Flexible(
-            child: Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: const TextStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.bold,
-                color: Color(0xFF2F4B7C),
-              ),
-            ),
-          ),
-        ],
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+
+    return Align(
+      alignment: Alignment.centerLeft,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: surface,
+          borderRadius: BorderRadius.circular(AppRadius.pill),
+          border: Border.all(color: border),
+          boxShadow: isDark
+              ? null
+              : [
+                  BoxShadow(
+                    color: Colors.black.withOpacity(0.06),
+                    blurRadius: 10,
+                    offset: const Offset(0, 3),
+                  ),
+                ],
+        ),
+        child: StatusBadge(label: label, tone: tone, compact: true),
       ),
     );
   }
@@ -643,16 +597,29 @@ class _TrackingPageState extends State<TrackingPage> {
     final altitude = fix?.altitude;
     final speed = fix?.speed;
     final distance = _service.distanceFromBasecampM;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
 
     return Container(
       padding: const EdgeInsets.fromLTRB(18, 14, 18, 18),
       decoration: BoxDecoration(
-        color: Theme.of(context).cardColor,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(26)),
+        color: surface,
+        borderRadius: const BorderRadius.vertical(top: Radius.circular(24)),
+        border: Border(
+          top: BorderSide(color: border),
+          left: BorderSide(color: border),
+          right: BorderSide(color: border),
+        ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.15),
-            blurRadius: 18,
+            color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+            blurRadius: 20,
             offset: const Offset(0, -4),
           ),
         ],
@@ -668,7 +635,9 @@ class _TrackingPageState extends State<TrackingPage> {
                 width: 42,
                 height: 4,
                 decoration: BoxDecoration(
-                  color: Colors.grey[300],
+                  color: isDark
+                      ? AppColors.darkBorder
+                      : const Color(0xFFCBD5E1),
                   borderRadius: BorderRadius.circular(10),
                 ),
               ),
@@ -683,79 +652,113 @@ class _TrackingPageState extends State<TrackingPage> {
                       Text(
                         _service.basecampName ??
                             widget.basecampLabel ??
-                            'Pendakian Aktif',
-                        style: const TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 15,
-                          color: Color(0xFF2F4B7C),
+                            'Pendakian aktif',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 16,
+                          color: textPrimary,
                         ),
                       ),
                       if (_service.mountainName != null)
                         Text(
                           _service.mountainName!,
-                          style: TextStyle(
-                            fontSize: 11,
-                            color: isDark
-                                ? Colors.grey[400]
-                                : Colors.grey[600],
-                          ),
+                          style: TextStyle(fontSize: 12, color: textSecondary),
                         ),
                     ],
                   ),
                 ),
-                _liveChip(),
+                const StatusBadge(
+                  label: 'Live',
+                  tone: BadgeTone.success,
+                  compact: true,
+                  icon: Icons.circle,
+                ),
               ],
             ),
             const SizedBox(height: 14),
-            Row(
-              children: [
-                _metric('Akurasi', accuracy == null ? '-' : '±${accuracy.toStringAsFixed(0)} m'),
-                _metric(
-                  'Altitude',
-                  altitude == null ? '-' : '${altitude.toStringAsFixed(0)} m',
-                ),
-                _metric(
-                  'Kecepatan',
-                  speed == null ? '-' : '${speed.toStringAsFixed(1)} m/s',
-                ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                _metric(
-                  'Jarak basecamp',
-                  distance == null ? '-' : _formatDistance(distance),
-                ),
-                _metric(
-                  'Update terakhir',
-                  lastSeen == null ? '-' : _formatTime(lastSeen),
-                ),
-              ],
+            Container(
+              padding: const EdgeInsets.all(14),
+              decoration: BoxDecoration(
+                color: isDark
+                    ? AppColors.darkSurfaceMuted
+                    : AppColors.surfaceMuted,
+                borderRadius: AppRadius.mdRadius,
+                border: Border.all(color: border),
+              ),
+              child: Column(
+                children: [
+                  Row(
+                    children: [
+                      _metric(
+                        'Akurasi',
+                        accuracy == null
+                            ? '-'
+                            : '±${accuracy.toStringAsFixed(0)} m',
+                        isDark,
+                      ),
+                      _metric(
+                        'Altitude',
+                        altitude == null
+                            ? '-'
+                            : '${altitude.toStringAsFixed(0)} m',
+                        isDark,
+                      ),
+                      _metric(
+                        'Kecepatan',
+                        speed == null ? '-' : '${speed.toStringAsFixed(1)} m/s',
+                        isDark,
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      _metric(
+                        'Jarak basecamp',
+                        distance == null ? '-' : _formatDistance(distance),
+                        isDark,
+                      ),
+                      _metric(
+                        'Update terakhir',
+                        lastSeen == null ? '-' : _formatTime(lastSeen),
+                        isDark,
+                      ),
+                      const Expanded(child: SizedBox()),
+                    ],
+                  ),
+                ],
+              ),
             ),
             if (_service.hasPendingPoints) ...[
               const SizedBox(height: 12),
               Container(
-                padding: const EdgeInsets.all(10),
+                padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: Colors.orange.withOpacity(0.10),
-                  borderRadius: BorderRadius.circular(10),
+                  color: AppColors.warning.withOpacity(isDark ? 0.14 : 0.1),
+                  borderRadius: AppRadius.mdRadius,
+                  border: Border.all(
+                    color: AppColors.warning.withOpacity(isDark ? 0.3 : 0.2),
+                  ),
                 ),
                 child: Row(
                   children: [
-                    const Icon(
+                    Icon(
                       Icons.cloud_off_rounded,
                       size: 18,
-                      color: Colors.orange,
+                      color: isDark
+                          ? const Color(0xFFFBBF24)
+                          : const Color(0xFFB45309),
                     ),
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        '${_service.pendingCount} titik tersimpan di perangkat '
-                        'dan akan dikirim saat sinyal kembali.',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          color: Colors.orange,
+                        '${_service.pendingCount} titik tersimpan di perangkat dan akan dikirim saat sinyal kembali.',
+                        style: TextStyle(
+                          fontSize: 12,
+                          height: 1.4,
+                          color: isDark
+                              ? const Color(0xFFFDE68A)
+                              : const Color(0xFF92400E),
                         ),
                       ),
                     ),
@@ -764,23 +767,44 @@ class _TrackingPageState extends State<TrackingPage> {
               ),
             ],
             const SizedBox(height: 14),
-            SizedBox(
-              width: double.infinity,
-              height: 46,
-              child: OutlinedButton.icon(
-                onPressed: _stopTracking,
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: Colors.red,
-                  side: const BorderSide(color: Colors.red, width: 1.5),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(12),
-                  ),
-                ),
-                icon: const Icon(Icons.stop_circle_outlined),
-                label: const Text(
-                  'Hentikan Tracking',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
+            PrimaryButton(
+              label: 'Hentikan tracking',
+              icon: Icons.stop_circle_outlined,
+              variant: AppButtonVariant.danger,
+              onPressed: _stopTracking,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _metric(String label, String value, bool isDark) {
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textMuted = isDark ? AppColors.darkTextMuted : AppColors.textMuted;
+    return Expanded(
+      child: Padding(
+        padding: const EdgeInsets.only(right: 8),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              label,
+              style: TextStyle(
+                fontSize: 11,
+                color: textMuted,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+            const SizedBox(height: 2),
+            Text(
+              value,
+              style: TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
               ),
             ),
           ],
@@ -789,78 +813,24 @@ class _TrackingPageState extends State<TrackingPage> {
     );
   }
 
-  Widget _liveChip() {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
-      decoration: BoxDecoration(
-        color: Colors.green.withOpacity(0.12),
-        borderRadius: BorderRadius.circular(20),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 7,
-            height: 7,
-            decoration: const BoxDecoration(
-              color: Colors.green,
-              shape: BoxShape.circle,
-            ),
-          ),
-          const SizedBox(width: 5),
-          const Text(
-            'LIVE',
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.bold,
-              color: Colors.green,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _metric(String label, String value) {
-    return Expanded(
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              color: Colors.grey[500],
-              fontWeight: FontWeight.w500,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            value,
-            style: const TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.bold,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
   Widget _infoRow(IconData icon, String text, bool isDark) {
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
     return Padding(
       padding: const EdgeInsets.only(bottom: 8),
       child: Row(
         children: [
-          Icon(icon, size: 16, color: const Color(0xFF2F4B7C)),
+          Icon(
+            icon,
+            size: 16,
+            color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+          ),
           const SizedBox(width: 8),
           Expanded(
             child: Text(
               text,
-              style: TextStyle(
-                fontSize: 12,
-                color: isDark ? Colors.grey[300] : Colors.grey[700],
-              ),
+              style: TextStyle(fontSize: 13, color: textSecondary),
             ),
           ),
         ],

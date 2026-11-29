@@ -1,5 +1,8 @@
-// lib/features/ticket/peraturan_dialog.dart
 import 'package:flutter/material.dart';
+import 'package:lucide_icons/lucide_icons.dart';
+
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
 import 'isi_data_diri_page.dart';
 
 class PeraturanDialog extends StatefulWidget {
@@ -24,124 +27,198 @@ class _PeraturanDialogState extends State<PeraturanDialog> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
 
     return Dialog(
-      backgroundColor: Theme.of(context).cardColor,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
-      child: Container(
-        padding: const EdgeInsets.all(20),
-        constraints: const BoxConstraints(maxHeight: 520),
-        child: Column(
-          children: [
-            Text(
-              "Peraturan Pendakian",
-              style: TextStyle(
-                fontSize: 16,
-                fontWeight: FontWeight.bold,
-                color: isDark
-                    ? const Color(0xFF6A93D4)
-                    : const Color(0xFF2F4B7C),
+      backgroundColor: isDark ? AppColors.darkSurface : AppColors.surface,
+      insetPadding: const EdgeInsets.symmetric(horizontal: 20, vertical: 24),
+      shape: RoundedRectangleBorder(borderRadius: AppRadius.xlRadius),
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 520, maxHeight: 560),
+        child: Padding(
+          padding: const EdgeInsets.all(20),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Row(
+                children: [
+                  Container(
+                    width: 44,
+                    height: 44,
+                    decoration: BoxDecoration(
+                      color: isDark
+                          ? AppColors.primary.withOpacity(0.18)
+                          : AppColors.primaryContainer,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Icon(
+                      LucideIcons.shieldCheck,
+                      color: isDark
+                          ? const Color(0xFF5EA2E0)
+                          : AppColors.primary,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Peraturan pendakian',
+                          style: TextStyle(
+                            fontSize: 18,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          widget.namaGunung,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 13,
+                            color: isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 15),
-
-            Expanded(
-              child: Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: isDark ? Colors.grey[850] : Colors.grey[100],
-                  borderRadius: BorderRadius.circular(10),
+              const SizedBox(height: 16),
+              Expanded(
+                child: Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(16),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.darkSurfaceMuted
+                        : AppColors.surfaceMuted,
+                    borderRadius: AppRadius.mdRadius,
+                    border: Border.all(
+                      color: isDark ? AppColors.darkBorder : AppColors.border,
+                    ),
+                  ),
+                  child: SingleChildScrollView(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Peraturan & kebijakan basecamp',
+                          style: TextStyle(
+                            fontSize: 13,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 12),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Setiap pendaki wajib membawa kartu identitas asli (KTP/SIM/Paspor).',
+                        ),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Dilarang keras membawa senjata tajam, obat-obatan terlarang, serta minuman keras.',
+                        ),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Wajib membawa perlengkapan mendaki yang standar dan logistik yang cukup.',
+                        ),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Dilarang melakukan vandalisme, memotong pohon, atau memetik bunga Edelweiss.',
+                        ),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Sampah logistik wajib dibawa turun kembali ke basecamp. Jika melanggar akan dikenakan denda.',
+                        ),
+                        _RuleItem(
+                          isDark: isDark,
+                          text:
+                              'Mematuhi segala instruksi dan arahan dari petugas registrasi basecamp.',
+                          isLast: true,
+                        ),
+                      ],
+                    ),
+                  ),
                 ),
-                child: SingleChildScrollView(
-                  child: Column(
+              ),
+              const SizedBox(height: 14),
+              InkWell(
+                onTap: () => setState(() => isChecked = !isChecked),
+                borderRadius: AppRadius.mdRadius,
+                child: Container(
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isChecked
+                        ? AppColors.success.withOpacity(isDark ? 0.14 : 0.08)
+                        : (isDark
+                              ? AppColors.darkSurfaceMuted
+                              : AppColors.surfaceMuted),
+                    borderRadius: AppRadius.mdRadius,
+                    border: Border.all(
+                      color: isChecked
+                          ? AppColors.success.withOpacity(0.35)
+                          : (isDark ? AppColors.darkBorder : AppColors.border),
+                    ),
+                  ),
+                  child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        "Peraturan & Kebijakan Basecamp:",
-                        style: TextStyle(
-                          fontSize: 12,
-                          fontWeight: FontWeight.bold,
-                          color: isDark ? Colors.grey[300] : Colors.black87,
+                      SizedBox(
+                        width: 24,
+                        height: 24,
+                        child: Checkbox(
+                          value: isChecked,
+                          onChanged: (value) {
+                            setState(() => isChecked = value ?? false);
+                          },
+                          materialTapTargetSize:
+                              MaterialTapTargetSize.shrinkWrap,
+                          visualDensity: VisualDensity.compact,
                         ),
                       ),
-                      const SizedBox(height: 6),
-                      Text(
-                        "1. Setiap pendaki wajib membawa kartu identitas asli (KTP/SIM/Paspor).\n"
-                        "2. Dilarang keras membawa senjata tajam, obat-obatan terlarang, serta minuman keras.\n"
-                        "3. Wajib membawa perlengkapan mendaki yang standar dan logistik yang cukup.\n"
-                        "4. Dilarang melakukan vandalisme, memotong pohon, atau memetik bunga Edelweiss.\n"
-                        "5. Sampah logistik wajib dibawa turun kembali ke basecamp. Jika melanggar akan dikenakan denda.\n"
-                        "6. Mematuhi segala instruksi dan arahan dari petugas registrasi basecamp.",
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: isDark ? Colors.grey[400] : Colors.black,
-                          height: 1.5,
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Text(
+                            'Saya menerima dan menyetujui seluruh peraturan pendakian yang berlaku.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              height: 1.5,
+                              fontWeight: FontWeight.w500,
+                              color: isChecked
+                                  ? (isDark
+                                        ? const Color(0xFF4ADE80)
+                                        : AppColors.success)
+                                  : (isDark
+                                        ? AppColors.darkTextSecondary
+                                        : AppColors.textSecondary),
+                            ),
+                          ),
                         ),
                       ),
                     ],
                   ),
                 ),
               ),
-            ),
-
-            const SizedBox(height: 15),
-
-            Container(
-              padding: const EdgeInsets.all(8),
-              decoration: BoxDecoration(
-                color: isDark
-                    ? const Color(0xFF1B3B2B)
-                    : const Color(0xFFE8F5E9),
-                borderRadius: BorderRadius.circular(10),
-                border: Border.all(
-                  color: isDark ? Colors.green.shade800 : Colors.green.shade200,
-                ),
-              ),
-              child: Row(
-                children: [
-                  Checkbox(
-                    activeColor: Colors.green,
-                    side: BorderSide(
-                      color: isDark ? Colors.green.shade300 : Colors.grey,
-                    ),
-                    value: isChecked,
-                    onChanged: (bool? value) {
-                      setState(() => isChecked = value ?? false);
-                    },
-                  ),
-                  Expanded(
-                    child: Text(
-                      "Saya menerima dan menyetujui seluruh peraturan pendakian yang berlaku.",
-                      style: TextStyle(
-                        fontSize: 10,
-                        color: isDark ? Colors.green[300] : Colors.green[800],
-                        fontWeight: FontWeight.w500,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-            const SizedBox(height: 15),
-
-            SizedBox(
-              width: double.infinity,
-              child: ElevatedButton(
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isChecked
-                      ? (isDark
-                            ? const Color(0xFF3A5A98)
-                            : const Color(0xFF2F4B7C))
-                      : (isDark ? Colors.grey[800] : Colors.grey[400]),
-                  padding: const EdgeInsets.symmetric(vertical: 12),
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(10),
-                  ),
-                ),
+              const SizedBox(height: 16),
+              PrimaryButton(
+                label: 'Lanjutkan',
+                icon: LucideIcons.arrowRight,
                 onPressed: isChecked
                     ? () {
-                        Navigator.pop(context); // Tutup Dialog Peraturan
-
-                        // Pindah Halaman ke IsiDataDiriPage
+                        Navigator.pop(context);
                         Navigator.push(
                           context,
                           MaterialPageRoute(
@@ -152,19 +229,56 @@ class _PeraturanDialogState extends State<PeraturanDialog> {
                         );
                       }
                     : null,
-                child: Text(
-                  "Selanjutnya",
-                  style: TextStyle(
-                    color: isChecked
-                        ? Colors.white
-                        : (isDark ? Colors.grey[500] : Colors.grey[200]),
-                    fontWeight: FontWeight.bold,
-                  ),
-                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _RuleItem extends StatelessWidget {
+  const _RuleItem({
+    required this.isDark,
+    required this.text,
+    this.isLast = false,
+  });
+
+  final bool isDark;
+  final String text;
+  final bool isLast;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: EdgeInsets.only(bottom: isLast ? 0 : 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Container(
+            margin: const EdgeInsets.only(top: 6),
+            width: 6,
+            height: 6,
+            decoration: BoxDecoration(
+              color: isDark ? const Color(0xFF5EA2E0) : AppColors.primary,
+              shape: BoxShape.circle,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Text(
+              text,
+              style: TextStyle(
+                fontSize: 13,
+                height: 1.55,
+                color: isDark
+                    ? AppColors.darkTextSecondary
+                    : AppColors.textSecondary,
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }

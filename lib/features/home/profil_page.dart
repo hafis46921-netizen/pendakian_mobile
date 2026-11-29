@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
+import '../../theme/app_theme.dart';
+import '../../utils/image_helper.dart';
 import '../profil/edit_profile_page.dart';
-import '../profil/ubah_kata_sandi_page.dart';
-import '../profil/tentang_aplikasi_page.dart';
 import '../profil/kebijakan_privasi_page.dart';
 import '../profil/tema_page.dart';
-import '../../api_config.dart';
+import '../profil/tentang_aplikasi_page.dart';
+import '../profil/ubah_kata_sandi_page.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -47,417 +49,474 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
 
     if (!isLoggedIn) {
-      return Scaffold(
-        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-        body: Center(
-          child: Padding(
-            padding: const EdgeInsets.all(20.0),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
-              children: [
-                Icon(
-                  Icons.lock_outline,
-                  size: 100,
-                  color: isDark ? Colors.grey[600] : Colors.grey[400],
+      return Scaffold(backgroundColor: bg, body: _buildLoggedOutState(isDark));
+    }
+
+    return Scaffold(
+      backgroundColor: bg,
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.fromLTRB(
+            AppSpacing.page,
+            12,
+            AppSpacing.page,
+            120,
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _buildHeader(isDark),
+              const SizedBox(height: 20),
+              _buildProfileCard(isDark),
+              const SizedBox(height: 24),
+              _buildSectionTitle('Pengaturan Akun', isDark),
+              const SizedBox(height: 10),
+              _buildMenuGroup(isDark, [
+                _MenuItemData(
+                  title: 'Ubah Profil',
+                  icon: Icons.person_outline_rounded,
+                  onTap: () async {
+                    final bool? isUpdated = await Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const EditProfilePage(),
+                      ),
+                    );
+                    if (isUpdated == true) {
+                      getUser();
+                    }
+                  },
                 ),
-                const SizedBox(height: 16),
+                _MenuItemData(
+                  title: 'Kata Sandi',
+                  icon: Icons.lock_outline_rounded,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const UbahKataSandiPage(),
+                      ),
+                    );
+                  },
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _buildSectionTitle('Seputar Aplikasi', isDark),
+              const SizedBox(height: 10),
+              _buildMenuGroup(isDark, [
+                _MenuItemData(
+                  title: 'Tentang Aplikasi',
+                  icon: Icons.info_outline_rounded,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const TentangAplikasiPage(),
+                      ),
+                    );
+                  },
+                ),
+                _MenuItemData(
+                  title: 'Kebijakan Privasi',
+                  icon: Icons.privacy_tip_outlined,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (context) => const KebijakanPrivasiPage(),
+                      ),
+                    );
+                  },
+                ),
+                _MenuItemData(
+                  title: 'Tema',
+                  icon: Icons.palette_outlined,
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(builder: (context) => const TemaPage()),
+                    );
+                  },
+                ),
+              ]),
+              const SizedBox(height: 24),
+              _buildLogoutButton(isDark),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildHeader(bool isDark) {
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    return Row(
+      children: [
+        Container(
+          width: 44,
+          height: 44,
+          padding: const EdgeInsets.all(6),
+          decoration: BoxDecoration(
+            color: isDark ? AppColors.darkSurface : Colors.white,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(
+              color: isDark ? AppColors.darkBorder : AppColors.border,
+            ),
+          ),
+          child: Image.asset(
+            'assets/images/logosummitgo.png',
+            fit: BoxFit.contain,
+            errorBuilder: (context, e, s) => Icon(
+              Icons.terrain_rounded,
+              color: isDark ? const Color(0xFF5EA2E0) : AppColors.primary,
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Profil',
+                style: TextStyle(
+                  fontSize: 24,
+                  fontWeight: FontWeight.w700,
+                  color: textPrimary,
+                  letterSpacing: -0.4,
+                ),
+              ),
+              Text(
+                'Kelola akun dan preferensi kamu',
+                style: TextStyle(fontSize: 13, color: textSecondary),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+
+  Widget _buildProfileCard(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final primary = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+
+    final hasPhoto = fotoUrl != null && fotoUrl!.isNotEmpty;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.xlRadius,
+        border: Border.all(color: border),
+        boxShadow: isDark ? null : AppShadows.soft(Colors.black),
+      ),
+      child: Row(
+        children: [
+          Container(
+            padding: const EdgeInsets.all(3),
+            decoration: BoxDecoration(
+              shape: BoxShape.circle,
+              border: Border.all(color: primary.withOpacity(0.2), width: 2),
+            ),
+            child: CircleAvatar(
+              radius: 32,
+              backgroundColor: isDark
+                  ? AppColors.darkSurfaceMuted
+                  : AppColors.fieldFill,
+              backgroundImage: hasPhoto ? resolveImageProvider(fotoUrl) : null,
+              child: !hasPhoto
+                  ? Icon(Icons.person_rounded, size: 34, color: primary)
+                  : null,
+            ),
+          ),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
                 Text(
-                  "Kamu belum login",
+                  name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
+                    letterSpacing: -0.2,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Silakan login untuk melihat Profil",
-                  textAlign: TextAlign.center,
+                  email,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    color: isDark ? Colors.grey[400] : Colors.grey[700],
+                    fontSize: 13.5,
+                    color: textSecondary,
+                    height: 1.3,
                   ),
                 ),
-                const SizedBox(height: 24),
-                ElevatedButton(
-                  onPressed: () async {
-                    await Navigator.pushNamed(context, '/login');
-                    getUser();
-                  },
-                  style: ElevatedButton.styleFrom(
-                    backgroundColor: isDark
-                        ? const Color(0xFF1E1E1E)
-                        : const Color(0xFF2F4B7C),
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(12),
-                    ),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 24,
-                      vertical: 12,
-                    ),
+                const SizedBox(height: 10),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 5,
                   ),
-                  child: const Text(
-                    "Login Sekarang",
-                    style: TextStyle(
-                      color: Colors.white,
-                      fontWeight: FontWeight.bold,
-                    ),
+                  decoration: BoxDecoration(
+                    color: isDark
+                        ? AppColors.success.withOpacity(0.15)
+                        : AppColors.successSoft,
+                    borderRadius: BorderRadius.circular(AppRadius.pill),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.verified_rounded,
+                        size: 14,
+                        color: isDark
+                            ? const Color(0xFF4ADE80)
+                            : AppColors.success,
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        'Akun aktif',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w700,
+                          color: isDark
+                              ? const Color(0xFF4ADE80)
+                              : AppColors.success,
+                        ),
+                      ),
+                    ],
                   ),
                 ),
               ],
             ),
           ),
-        ),
-      );
-    }
-
-    return Scaffold(
-      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
-      body: Column(
-        children: [
-          // 1. TOP HEADER AREA - GRADIENT STYLE WITH ABSTRACT ORNAMENTS
-          Stack(
-            clipBehavior: Clip.none,
-            children: [
-              Container(
-                height: 175,
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  gradient: LinearGradient(
-                    colors: [Color(0xFF1E3A8A), Color(0xFF2F4B7C)],
-                    begin: Alignment.topLeft,
-                    end: Alignment.bottomRight,
-                  ),
-                  borderRadius: BorderRadius.vertical(
-                    bottom: Radius.elliptical(200, 20),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: -40,
-                right: -20,
-                child: Container(
-                  width: 140,
-                  height: 140,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.04),
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 30,
-                left: -30,
-                child: Container(
-                  width: 100,
-                  height: 100,
-                  decoration: BoxDecoration(
-                    shape: BoxShape.circle,
-                    color: Colors.white.withOpacity(0.03),
-                  ),
-                ),
-              ),
-              SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 20,
-                    vertical: 10,
-                  ),
-                  child: Row(
-                    children: [
-                      Image.asset(
-                        'assets/images/logosummitgo.png',
-                        height: 35,
-                        errorBuilder: (context, e, s) =>
-                            const Icon(Icons.landscape, color: Colors.white),
-                      ),
-                      const SizedBox(width: 12),
-                      const Text(
-                        "Profil Pengguna",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 18,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: 0.5,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-              // Floating Profile Card
-              Positioned(
-                bottom: -35,
-                left: 20,
-                right: 20,
-                child: Container(
-                  padding: const EdgeInsets.all(16),
-                  decoration: BoxDecoration(
-                    color: isDark ? Colors.grey[900] : Colors.white,
-                    borderRadius: BorderRadius.circular(18),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.2 : 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Row(
-                    children: [
-                      CircleAvatar(
-                        radius: 28,
-                        backgroundColor: isDark
-                            ? Colors.grey[800]
-                            : Colors.grey[200],
-                        backgroundImage:
-                            (fotoUrl != null && fotoUrl!.isNotEmpty)
-                            ? NetworkImage(
-                                    "${ApiConfig.baseUrl.replaceAll('/api', '')}/storage/$fotoUrl",
-                                  )
-                                  as ImageProvider
-                            : null,
-                        child: (fotoUrl == null || fotoUrl!.isEmpty)
-                            ? Icon(
-                                Icons.person_rounded,
-                                size: 32,
-                                color: isDark
-                                    ? Colors.grey[400]
-                                    : const Color(0xFF2F4B7C),
-                              )
-                            : null,
-                      ),
-                      const SizedBox(width: 15),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              name,
-                              style: TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                                color: isDark
-                                    ? Colors.white
-                                    : const Color(0xFF2F4B7C),
-                              ),
-                            ),
-                            const SizedBox(height: 4),
-                            Text(
-                              email,
-                              style: TextStyle(
-                                color: isDark
-                                    ? Colors.grey[400]
-                                    : Colors.grey[600],
-                                fontSize: 13,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 50),
-
-          // 2. MENU LIST ITEMS SECTION
-          Expanded(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.symmetric(horizontal: 20),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    "Pengaturan Akun",
-                    style: TextStyle(
-                      color: isDark
-                          ? Colors.grey[300]
-                          : const Color(0xFF2F4B7C),
-                      fontWeight: FontWeight.bold,
-                      fontSize: 13,
-                      letterSpacing: 0.5,
-                    ),
-                  ),
-                  const SizedBox(height: 10),
-
-                  menuItem(
-                    "Ubah Profil",
-                    Icons.person_outline_rounded,
-                    onTap: () async {
-                      final bool? isUpdated = await Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const EditProfilePage(),
-                        ),
-                      );
-                      if (isUpdated == true) {
-                        getUser();
-                      }
-                    },
-                  ),
-
-                  menuItem(
-                    "Kata Sandi",
-                    Icons.lock_open_rounded,
-                    onTap: () {
-                      Navigator.push(
-                        context,
-                        MaterialPageRoute(
-                          builder: (context) => const UbahKataSandiPage(),
-                        ),
-                      );
-                    },
-                  ),
-
-                  printSeputarAplikasiSection(isDark),
-                ],
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget printSeputarAplikasiSection(bool isDark) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        Text(
-          "Seputar Aplikasi",
-          style: TextStyle(
-            color: isDark ? Colors.grey[300] : const Color(0xFF2F4B7C),
-            fontWeight: FontWeight.bold,
-            fontSize: 13,
-            letterSpacing: 0.5,
-          ),
+  Widget _buildSectionTitle(String title, bool isDark) {
+    return Padding(
+      padding: const EdgeInsets.only(left: 4),
+      child: Text(
+        title,
+        style: TextStyle(
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
+          letterSpacing: 0.2,
         ),
-        const SizedBox(height: 10),
-
-        menuItem(
-          "Tentang Aplikasi",
-          Icons.info_outline_rounded,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const TentangAplikasiPage(),
-              ),
-            );
-          },
-        ),
-
-        menuItem(
-          "Kebijakan Privasi",
-          Icons.privacy_tip_outlined,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(
-                builder: (context) => const KebijakanPrivasiPage(),
-              ),
-            );
-          },
-        ),
-
-        menuItem(
-          "Tema",
-          Icons.palette_outlined,
-          onTap: () {
-            Navigator.push(
-              context,
-              MaterialPageRoute(builder: (context) => const TemaPage()),
-            );
-          },
-        ),
-
-        const SizedBox(height: 25),
-
-        // Logout Button
-        SizedBox(
-          width: double.infinity,
-          child: ElevatedButton.icon(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: Colors.red.shade600,
-              elevation: 0,
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(14),
-              ),
-            ),
-            onPressed: () async {
-              SharedPreferences prefs = await SharedPreferences.getInstance();
-              await prefs.clear();
-              if (!mounted) return;
-              Navigator.pushNamedAndRemoveUntil(
-                context,
-                '/login',
-                (route) => false,
-              );
-            },
-            icon: const Icon(
-              Icons.logout_rounded,
-              color: Colors.white,
-              size: 18,
-            ),
-            label: const Text(
-              "Keluar Akun",
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.bold,
-                fontSize: 14,
-              ),
-            ),
-          ),
-        ),
-        const SizedBox(height: 20),
-      ],
+      ),
     );
   }
 
-  Widget menuItem(String title, IconData leadingIcon, {VoidCallback? onTap}) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+  Widget _buildMenuGroup(bool isDark, List<_MenuItemData> items) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final divider = isDark ? AppColors.darkBorder : AppColors.border;
 
     return Container(
-      margin: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
-        color: isDark ? Colors.grey[900] : Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.1 : 0.02),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
-          ),
-        ],
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
+        boxShadow: isDark ? null : AppShadows.soft(Colors.black),
       ),
-      child: ListTile(
-        contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 2),
-        leading: Icon(
-          leadingIcon,
-          size: 20,
-          color: isDark ? Colors.grey[400] : const Color(0xFF2F4B7C),
-        ),
-        title: Text(
-          title,
-          style: TextStyle(
-            fontSize: 14,
-            fontWeight: FontWeight.w500,
-            color: isDark ? Colors.white : Colors.black87,
-          ),
-        ),
-        trailing: Icon(
-          Icons.arrow_forward_ios_rounded,
-          size: 14,
-          color: isDark ? Colors.grey[600] : Colors.grey[400],
-        ),
-        onTap: onTap,
+      child: Column(
+        children: [
+          for (int i = 0; i < items.length; i++) ...[
+            _buildMenuItem(items[i], isDark),
+            if (i != items.length - 1)
+              Divider(height: 1, indent: 56, endIndent: 16, color: divider),
+          ],
+        ],
       ),
     );
   }
+
+  Widget _buildMenuItem(_MenuItemData item, bool isDark) {
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final primary = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+
+    return Material(
+      color: Colors.transparent,
+      child: InkWell(
+        onTap: item.onTap,
+        borderRadius: AppRadius.lgRadius,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
+          child: Row(
+            children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(
+                  color: primary.withOpacity(isDark ? 0.14 : 0.08),
+                  borderRadius: BorderRadius.circular(11),
+                ),
+                child: Icon(item.icon, size: 20, color: primary),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(
+                  item.title,
+                  style: TextStyle(
+                    fontSize: 14.5,
+                    fontWeight: FontWeight.w600,
+                    color: textPrimary,
+                  ),
+                ),
+              ),
+              Icon(Icons.chevron_right_rounded, size: 20, color: textSecondary),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLogoutButton(bool isDark) {
+    final danger = isDark ? const Color(0xFFF87171) : AppColors.danger;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: () async {
+          SharedPreferences prefs = await SharedPreferences.getInstance();
+          await prefs.clear();
+          if (!mounted) return;
+          Navigator.pushNamedAndRemoveUntil(
+            context,
+            '/login',
+            (route) => false,
+          );
+        },
+        icon: Icon(Icons.logout_rounded, size: 18, color: danger),
+        label: Text(
+          'Keluar Akun',
+          style: TextStyle(
+            fontSize: 14.5,
+            fontWeight: FontWeight.w700,
+            color: danger,
+          ),
+        ),
+        style: OutlinedButton.styleFrom(
+          minimumSize: const Size.fromHeight(50),
+          backgroundColor: isDark
+              ? AppColors.danger.withOpacity(0.08)
+              : AppColors.dangerSoft.withOpacity(0.4),
+          side: BorderSide(color: danger.withOpacity(0.25)),
+          shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildLoggedOutState(bool isDark) {
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final primary = isDark ? const Color(0xFF5EA2E0) : AppColors.primary;
+
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(28),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Container(
+              width: 88,
+              height: 88,
+              decoration: BoxDecoration(
+                color: primary.withOpacity(0.1),
+                shape: BoxShape.circle,
+              ),
+              child: Icon(Icons.lock_outline_rounded, size: 42, color: primary),
+            ),
+            const SizedBox(height: 20),
+            Text(
+              'Kamu belum login',
+              style: TextStyle(
+                fontSize: 20,
+                fontWeight: FontWeight.w700,
+                color: textPrimary,
+                letterSpacing: -0.2,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Silakan login untuk melihat profil dan mengelola akunmu.',
+              textAlign: TextAlign.center,
+              style: TextStyle(fontSize: 14, color: textSecondary, height: 1.5),
+            ),
+            const SizedBox(height: 24),
+            SizedBox(
+              width: double.infinity,
+              child: ElevatedButton(
+                onPressed: () async {
+                  await Navigator.pushNamed(context, '/login');
+                  getUser();
+                },
+                style: ElevatedButton.styleFrom(
+                  minimumSize: const Size.fromHeight(50),
+                  backgroundColor: primary,
+                  foregroundColor: isDark
+                      ? const Color(0xFF082033)
+                      : Colors.white,
+                  elevation: 0,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: AppRadius.mdRadius,
+                  ),
+                ),
+                child: const Text(
+                  'Login Sekarang',
+                  style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _MenuItemData {
+  const _MenuItemData({
+    required this.title,
+    required this.icon,
+    required this.onTap,
+  });
+
+  final String title;
+  final IconData icon;
+  final VoidCallback onTap;
 }

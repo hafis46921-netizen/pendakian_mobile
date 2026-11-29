@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../theme/app_theme.dart';
 import 'chatbot_service.dart';
 import 'models/chatbot_message.dart';
 import 'widgets/chat_message_bubble.dart';
@@ -125,10 +126,18 @@ class _ChatbotPageState extends State<ChatbotPage> {
       context: context,
       builder: (context) => AlertDialog(
         title: const Text('Hapus riwayat chat?'),
-        content: const Text('Riwayat percakapan chatbot akan dihapus dari akun Anda.'),
+        content: const Text(
+          'Riwayat percakapan chatbot akan dihapus dari akun Anda.',
+        ),
         actions: [
-          TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Batal')),
-          TextButton(onPressed: () => Navigator.pop(context, true), child: const Text('Hapus')),
+          TextButton(
+            onPressed: () => Navigator.pop(context, false),
+            child: const Text('Batal'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.pop(context, true),
+            child: const Text('Hapus'),
+          ),
         ],
       ),
     );
@@ -164,40 +173,62 @@ class _ChatbotPageState extends State<ChatbotPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final bg = isDark ? const Color(0xFF121212) : const Color(0xFFF4F7FA);
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
 
     return Scaffold(
       backgroundColor: bg,
       appBar: AppBar(
+        backgroundColor: bg,
+        surfaceTintColor: Colors.transparent,
         elevation: 0,
-        scrolledUnderElevation: 0.5,
-        backgroundColor: isDark ? Colors.grey[900] : const Color(0xFF2F4B7C),
-        foregroundColor: Colors.white,
+        scrolledUnderElevation: 0,
         titleSpacing: 0,
         title: Row(
           children: [
             Container(
-              width: 36,
-              height: 36,
+              width: 38,
+              height: 38,
               decoration: BoxDecoration(
-                color: Colors.white.withValues(alpha: 0.16),
-                shape: BoxShape.circle,
+                gradient: LinearGradient(
+                  colors: isDark
+                      ? [const Color(0xFF1E3A5F), const Color(0xFF183554)]
+                      : [AppColors.primary, const Color(0xFF1D6AAE)],
+                  begin: Alignment.topLeft,
+                  end: Alignment.bottomRight,
+                ),
+                borderRadius: BorderRadius.circular(12),
               ),
-              child: const Icon(Icons.support_agent_rounded, size: 22),
+              child: const Icon(
+                Icons.auto_awesome_rounded,
+                size: 20,
+                color: Colors.white,
+              ),
             ),
             const SizedBox(width: 10),
-            const Expanded(
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Text(
                     'SummitGo Assistant',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700),
+                    style: TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? AppColors.darkTextPrimary
+                          : AppColors.textPrimary,
+                    ),
                   ),
-                  SizedBox(height: 1),
+                  const SizedBox(height: 1),
                   Text(
                     'Panduan pendakian & bantuan booking',
-                    style: TextStyle(fontSize: 11.5, fontWeight: FontWeight.w400, color: Colors.white70),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w500,
+                      color: isDark
+                          ? AppColors.darkTextSecondary
+                          : AppColors.textSecondary,
+                    ),
                   ),
                 ],
               ),
@@ -208,10 +239,22 @@ class _ChatbotPageState extends State<ChatbotPage> {
           IconButton(
             tooltip: 'Hapus riwayat',
             onPressed: _messages.isEmpty ? null : _clearHistory,
-            icon: const Icon(Icons.delete_outline_rounded),
+            icon: Icon(
+              Icons.delete_outline_rounded,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
           ),
           const SizedBox(width: 4),
         ],
+        bottom: PreferredSize(
+          preferredSize: const Size.fromHeight(1),
+          child: Divider(
+            height: 1,
+            color: isDark ? AppColors.darkBorder : AppColors.border,
+          ),
+        ),
       ),
       body: Column(
         children: [
@@ -237,28 +280,31 @@ class _ChatbotPageState extends State<ChatbotPage> {
                 width: 64,
                 height: 64,
                 decoration: BoxDecoration(
-                  color: Colors.red.withValues(alpha: 0.1),
+                  color: AppColors.danger.withOpacity(0.1),
                   shape: BoxShape.circle,
                 ),
-                child: const Icon(Icons.error_outline_rounded, size: 34, color: Colors.redAccent),
+                child: const Icon(
+                  Icons.error_outline_rounded,
+                  size: 34,
+                  color: AppColors.danger,
+                ),
               ),
               const SizedBox(height: 14),
               Text(
                 _loadError!,
                 textAlign: TextAlign.center,
-                style: TextStyle(color: isDark ? Colors.grey[300] : Colors.grey[700], height: 1.4),
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextSecondary
+                      : AppColors.textSecondary,
+                  height: 1.5,
+                ),
               ),
               const SizedBox(height: 16),
               ElevatedButton.icon(
                 onPressed: _loadMessages,
                 icon: const Icon(Icons.refresh_rounded, size: 18),
                 label: const Text('Coba lagi'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: const Color(0xFF2F4B7C),
-                  foregroundColor: Colors.white,
-                  elevation: 0,
-                  shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
-                ),
               ),
             ],
           ),
@@ -271,20 +317,26 @@ class _ChatbotPageState extends State<ChatbotPage> {
         children: [
           Center(
             child: Container(
-              width: 72,
-              height: 72,
+              width: 76,
+              height: 76,
               decoration: BoxDecoration(
                 gradient: LinearGradient(
-                  colors: [
-                    const Color(0xFF2F4B7C).withValues(alpha: isDark ? 0.28 : 0.16),
-                    const Color(0xFF2F4B7C).withValues(alpha: isDark ? 0.14 : 0.06),
-                  ],
+                  colors: isDark
+                      ? [const Color(0xFF1E3A5F), const Color(0xFF162840)]
+                      : [AppColors.primaryContainer, const Color(0xFFE8F1FB)],
                   begin: Alignment.topLeft,
                   end: Alignment.bottomRight,
                 ),
                 shape: BoxShape.circle,
+                border: Border.all(
+                  color: isDark ? AppColors.darkBorder : AppColors.border,
+                ),
               ),
-              child: const Icon(Icons.support_agent_rounded, color: Color(0xFF2F4B7C), size: 38),
+              child: Icon(
+                Icons.auto_awesome_rounded,
+                color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+                size: 36,
+              ),
             ),
           ),
           const SizedBox(height: 18),
@@ -294,17 +346,19 @@ class _ChatbotPageState extends State<ChatbotPage> {
             style: TextStyle(
               fontSize: 22,
               fontWeight: FontWeight.w800,
-              color: isDark ? Colors.white : const Color(0xFF1F2937),
-              letterSpacing: -0.2,
+              color: isDark ? AppColors.darkTextPrimary : AppColors.textPrimary,
+              letterSpacing: -0.3,
             ),
           ),
           const SizedBox(height: 10),
           Text(
-            'Saya bisa membantu persiapan pendakian, info gunung, dan kendala booking/transaksi Anda.',
+            'Saya bisa membantu persiapan pendakian, info gunung, dan kendala booking atau transaksi Anda.',
             textAlign: TextAlign.center,
             style: TextStyle(
-              color: isDark ? Colors.grey[300] : Colors.grey[600],
-              height: 1.5,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+              height: 1.6,
               fontSize: 14,
             ),
           ),
@@ -314,7 +368,9 @@ class _ChatbotPageState extends State<ChatbotPage> {
             style: TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.w700,
-              color: isDark ? Colors.grey[400] : Colors.grey[600],
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
               letterSpacing: 0.2,
             ),
           ),
@@ -328,20 +384,27 @@ class _ChatbotPageState extends State<ChatbotPage> {
       controller: _scrollController,
       padding: const EdgeInsets.symmetric(vertical: 14),
       itemCount: _messages.length,
-      itemBuilder: (context, index) => ChatMessageBubble(message: _messages[index]),
+      itemBuilder: (context, index) =>
+          ChatMessageBubble(message: _messages[index]),
     );
   }
 
   Widget _buildInput(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final fieldFill = isDark ? AppColors.darkFieldFill : AppColors.fieldFill;
+    final textColor = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final hintColor = isDark ? AppColors.darkTextMuted : AppColors.textMuted;
+
     return SafeArea(
       top: false,
       child: Container(
         padding: const EdgeInsets.fromLTRB(14, 10, 14, 14),
         decoration: BoxDecoration(
-          color: isDark ? const Color(0xFF181818) : Colors.white,
-          border: Border(
-            top: BorderSide(color: isDark ? Colors.white10 : const Color(0xFFE7EBF3)),
-          ),
+          color: surface,
+          border: Border(top: BorderSide(color: border)),
         ),
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -349,11 +412,9 @@ class _ChatbotPageState extends State<ChatbotPage> {
             Expanded(
               child: Container(
                 decoration: BoxDecoration(
-                  color: isDark ? const Color(0xFF242424) : const Color(0xFFF3F6FA),
+                  color: fieldFill,
                   borderRadius: BorderRadius.circular(24),
-                  border: Border.all(
-                    color: isDark ? Colors.white10 : const Color(0xFFE3E8F2),
-                  ),
+                  border: Border.all(color: border),
                 ),
                 child: TextField(
                   controller: _controller,
@@ -362,20 +423,25 @@ class _ChatbotPageState extends State<ChatbotPage> {
                   maxLines: 4,
                   textInputAction: TextInputAction.send,
                   onSubmitted: (_) => _send(),
-                  style: TextStyle(color: isDark ? Colors.white : const Color(0xFF1F2937)),
+                  style: TextStyle(color: textColor),
                   decoration: InputDecoration(
                     hintText: 'Tulis pertanyaan Anda...',
-                    hintStyle: TextStyle(color: isDark ? Colors.grey[500] : Colors.grey[500]),
+                    hintStyle: TextStyle(color: hintColor),
                     filled: false,
-                    contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                    contentPadding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 12,
+                    ),
                     border: InputBorder.none,
+                    enabledBorder: InputBorder.none,
+                    focusedBorder: InputBorder.none,
+                    disabledBorder: InputBorder.none,
                   ),
                 ),
               ),
             ),
             const SizedBox(width: 10),
-            AnimatedContainer(
-              duration: const Duration(milliseconds: 180),
+            SizedBox(
               height: 46,
               width: 46,
               child: ElevatedButton(
@@ -383,16 +449,28 @@ class _ChatbotPageState extends State<ChatbotPage> {
                 style: ElevatedButton.styleFrom(
                   padding: EdgeInsets.zero,
                   shape: const CircleBorder(),
-                  elevation: _sending ? 0 : 0,
-                  backgroundColor: const Color(0xFF2F4B7C),
-                  foregroundColor: Colors.white,
-                  disabledBackgroundColor: isDark ? Colors.grey[700] : Colors.grey[400],
+                  elevation: 0,
+                  minimumSize: const Size(46, 46),
+                  backgroundColor: isDark
+                      ? const Color(0xFF5EA2E0)
+                      : AppColors.primary,
+                  foregroundColor: isDark
+                      ? const Color(0xFF082033)
+                      : Colors.white,
+                  disabledBackgroundColor: isDark
+                      ? AppColors.darkFieldFill
+                      : const Color(0xFFCBD5E1),
                 ),
                 child: _sending
-                    ? const SizedBox(
+                    ? SizedBox(
                         width: 20,
                         height: 20,
-                        child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white),
+                        child: CircularProgressIndicator(
+                          strokeWidth: 2,
+                          color: isDark
+                              ? const Color(0xFF082033)
+                              : Colors.white,
+                        ),
                       )
                     : const Icon(Icons.arrow_upward_rounded, size: 22),
               ),

@@ -1,10 +1,16 @@
-// lib/features/ticket/sewa_peralatan_page.dart
+import 'dart:convert';
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'dart:convert';
+import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+
 import '../../api_config.dart';
-import 'package:flutter/foundation.dart' show kIsWeb;
+import '../../theme/app_theme.dart';
+import '../../utils/image_helper.dart';
+import '../../widgets/custom_button.dart';
+import '../../widgets/status_badge.dart';
 
 class SewaPeralatanPage extends StatefulWidget {
   final Map<String, dynamic> dataTiket;
@@ -32,7 +38,12 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
     _fetchPeralatan();
   }
 
-  // mengambil data peralatan dari api
+  @override
+  void dispose() {
+    _promoController.dispose();
+    super.dispose();
+  }
+
   Future<void> _fetchPeralatan() async {
     try {
       final basecampId = widget.dataTiket['basecamp_id'];
@@ -59,8 +70,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
               "desc": item['deskripsi'] ?? '',
               "price": item['harga_sewa'],
               "stock": item['stok'],
-              "image":
-                  item['foto'], // Sesuaikan jika menggunakan URL penuh dari Laravel
+              "image": item['foto'],
             });
           }
         }
@@ -70,6 +80,8 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           _equipments = loadedEquipments;
           _isLoadingData = false;
         });
+      } else {
+        setState(() => _isLoadingData = false);
       }
     } catch (e) {
       print("Error fetching peralatan: $e");
@@ -77,7 +89,40 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
     }
   }
 
-  // mengirim transaksi checkout ke api
+  String _formatTanggalNaik(String raw) {
+    final value = raw.trim();
+    if (value.isEmpty) return value;
+    if (value.contains('/')) {
+      final parts = value.split('/');
+      if (parts.length == 3) {
+        final day = parts[0].padLeft(2, '0');
+        final month = parts[1].padLeft(2, '0');
+        final year = parts[2];
+        return '$year-$month-$day';
+      }
+    }
+    if (value.contains('-')) {
+      final parts = value.split('-');
+      if (parts.length == 3 && parts[0].length == 2) {
+        final day = parts[0].padLeft(2, '0');
+        final month = parts[1].padLeft(2, '0');
+        final year = parts[2];
+        return '$year-$month-$day';
+      }
+    }
+    return value;
+  }
+
+  String _apiErrorMessage(http.Response response, {String fallback = 'Gagal memproses pesanan'}) {
+    try {
+      final decoded = jsonDecode(response.body);
+      if (decoded is Map && decoded['message'] != null) {
+        return decoded['message'].toString();
+      }
+    } catch (_) {}
+    return '$fallback (${response.statusCode})';
+  }
+
   Future<void> _submitBooking() async {
     setState(() => _isSubmitting = true);
 
@@ -85,7 +130,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
       final prefs = await SharedPreferences.getInstance();
       final token = prefs.getString('token') ?? '';
 
-      var request = http.MultipartRequest(
+      final request = http.MultipartRequest(
         'POST',
         Uri.parse("${ApiConfig.baseUrl}/user/bookings"),
       );
@@ -95,56 +140,35 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
         'Authorization': 'Bearer $token',
       });
 
-      print("DEBUG DATA TIKET: ${widget.dataTiket}");
-
-      // Mengambil nilai tanggal dengan mengecek beberapa opsi key
-      String tanggal =
-          widget.dataTiket['tanggal_naik'] ??
-          widget.dataTiket['tanggal_masuk'] ??
-          widget.dataTiket['tanggal'] ??
+      final tanggalRaw =
+          widget.dataTiket['tanggal_naik']?.toString() ??
+          widget.dataTiket['tanggal_masuk']?.toString() ??
+          widget.dataTiket['tanggal']?.toString() ??
           '';
+      final tanggalNaik = _formatTanggalNaik(tanggalRaw);
 
-      request.fields['tanggal_naik'] = tanggal;
+      request.fields['basecamp_id'] =
+          widget.dataTiket['basecamp_id'].toString();
+      request.fields['tanggal_naik'] = tanggalNaik;
+      request.fields['jumlah_pendaki'] =
+          widget.dataTiket['jumlah_pendaki'].toString();
 
-      // Ddata Tiket Dasar
-      request.fields['basecamp_id'] = widget.dataTiket['basecamp_id']
-          .toString();
-      String tanggalRaw = widget.dataTiket['tanggal_naik'] ?? widget.dataTiket['tanggal_masuk'] ?? '';
-      
-      // Jika formatnya DD/MM/YYYY, pecah dan susun ulang menjadi YYYY-MM-DD
-      if (tanggalRaw.contains('/')) {
-        List<String> parts = tanggalRaw.split('/');
-        if (parts.length == 3) {
-          tanggalRaw = '${parts[2]}-${parts[1]}-${parts[0]}';
-        }
-      }
-      request.fields['tanggal_naik'] = tanggalRaw;
-      request.fields['jumlah_pendaki'] = widget.dataTiket['jumlah_pendaki']
-          .toString();
-      request.fields['harga_per_orang'] = widget.dataTiket['harga_raw']
-          .toString();
-
-      // Data Promo
-      if (_promoController.text.isNotEmpty) {
-        request.fields['kode_promo'] = _promoController.text;
-      }
-
-      // Data Anggota & File Foto
-      List<dynamic> anggota = widget.dataTiket['anggota'] ?? [];
+      final List<dynamic> anggota = widget.dataTiket['anggota'] ?? [];
       for (int i = 0; i < anggota.length; i++) {
-        request.fields['anggota[$i][nama]'] = anggota[i]['nama'];
-        request.fields['anggota[$i][alamat]'] = anggota[i]['alamat'];
+        request.fields['anggota[$i][nama]'] = anggota[i]['nama']?.toString() ?? '';
+        request.fields['anggota[$i][alamat]'] =
+            anggota[i]['alamat']?.toString() ?? '';
         request.fields['anggota[$i][tanggal_lahir]'] =
-            anggota[i]['tanggal_lahir'];
+            _formatTanggalNaik(anggota[i]['tanggal_lahir']?.toString() ?? '');
         request.fields['anggota[$i][jenis_kelamin]'] =
-            anggota[i]['jenis_kelamin'];
-        request.fields['anggota[$i][identitas]'] = anggota[i]['identitas'];
+            anggota[i]['jenis_kelamin']?.toString() ?? '';
+        request.fields['anggota[$i][identitas]'] =
+            anggota[i]['identitas']?.toString() ?? '';
 
-        if (anggota[i]['foto_identitas'] != null) {
-          var foto = anggota[i]['foto_identitas'];
-
+        final foto = anggota[i]['foto_identitas'];
+        if (foto != null) {
           if (kIsWeb) {
-            var bytes = await foto.readAsBytes();
+            final bytes = await foto.readAsBytes();
             request.files.add(
               http.MultipartFile.fromBytes(
                 'anggota[$i][foto_identitas]',
@@ -163,54 +187,139 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
         }
       }
 
-      // Data Sewa Peralatan
-      int eqIndex = 0;
-      _cart.forEach((peralatanId, jumlah) {
-        if (jumlah > 0) {
-          request.fields['equipments[$eqIndex][id]'] = peralatanId.toString();
-          request.fields['equipments[$eqIndex][jumlah]'] = jumlah.toString();
-          eqIndex++;
-        }
-      });
-
       final streamedResponse = await request.send();
       final response = await http.Response.fromStream(streamedResponse);
-      final responseData = jsonDecode(response.body);
 
-      setState(() => _isSubmitting = false);
-
-      if (response.statusCode == 201) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Pesanan berhasil dibuat!")),
-        );
-        // Arahkan ke halaman Invoice / Midtrans Payment
-        Navigator.pushReplacementNamed(
-          context,
-          '/invoice_pembayaran',
-          arguments:
-              responseData['data'], // Melempar data booking dan snap_token
-        );
-      } else {
+      if (response.statusCode != 201) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
-            content: Text(responseData['message'] ?? "Gagal memproses pesanan"),
+            content: Text(
+              _apiErrorMessage(response, fallback: 'Gagal membuat booking'),
+            ),
             backgroundColor: Colors.red,
           ),
         );
+        return;
+      }
+
+      final responseData = jsonDecode(response.body);
+      final booking = responseData['data'];
+      final bookingId = booking is Map ? booking['id'] : null;
+      if (bookingId == null) {
+        if (!mounted) return;
+        setState(() => _isSubmitting = false);
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Booking dibuat, tetapi ID booking tidak ditemukan.'),
+            backgroundColor: Colors.red,
+          ),
+        );
+        return;
+      }
+
+      final items = _cart.entries
+          .where((entry) => entry.value > 0)
+          .map(
+            (entry) => {
+              'peralatan_id': entry.key,
+              'jumlah': entry.value,
+            },
+          )
+          .toList();
+
+      final payResponse = await http.post(
+        Uri.parse("${ApiConfig.baseUrl}/user/bookings/$bookingId/pay"),
+        headers: {
+          'Accept': 'application/json',
+          'Content-Type': 'application/json',
+          'Authorization': 'Bearer $token',
+        },
+        body: jsonEncode({'items': items}),
+      );
+
+      if (!mounted) return;
+      setState(() => _isSubmitting = false);
+
+      if (payResponse.statusCode == 200) {
+        final payData = jsonDecode(payResponse.body);
+        final bookingData = payData is Map && payData['data'] is Map
+            ? Map<String, dynamic>.from(payData['data'])
+            : <String, dynamic>{};
+        if (payData is Map && payData['snap_token'] != null) {
+          bookingData['snap_token'] = payData['snap_token'];
+        }
+        if (payData is Map && payData['redirect_url'] != null) {
+          bookingData['redirect_url'] = payData['redirect_url'];
+        }
+
+        final snapToken = bookingData['snap_token']?.toString();
+        if (snapToken == null || snapToken.isEmpty) {
+          bookingData['id'] ??= bookingId;
+          bookingData['pending_items'] = items;
+          bookingData['status'] =
+              bookingData['status']?.toString() ?? 'pending';
+          if (!mounted) return;
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(
+              content: Text(
+                'Booking berhasil, tetapi token pembayaran belum tersedia. Silakan buat pembayaran dari halaman ini.',
+              ),
+              backgroundColor: Colors.orange,
+            ),
+          );
+          Navigator.pushReplacementNamed(
+            context,
+            '/invoice_pembayaran',
+            arguments: bookingData,
+          );
+          return;
+        }
+
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Booking berhasil, lanjutkan pembayaran.')),
+        );
+        Navigator.pushReplacementNamed(
+          context,
+          '/invoice_pembayaran',
+          arguments: bookingData,
+        );
+      } else {
+        final errMsg = _apiErrorMessage(
+          payResponse,
+          fallback:
+              'Booking dibuat, tetapi gagal membuat pembayaran. Coba lagi dari halaman ini.',
+        );
+        ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(errMsg), backgroundColor: Colors.red),
+        );
+
+        final fallbackBooking = booking is Map
+            ? Map<String, dynamic>.from(booking)
+            : <String, dynamic>{'id': bookingId};
+        fallbackBooking['status'] =
+            fallbackBooking['status']?.toString() ?? 'pending';
+        fallbackBooking['pending_items'] = items;
+        Navigator.pushReplacementNamed(
+          context,
+          '/invoice_pembayaran',
+          arguments: fallbackBooking,
+        );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() => _isSubmitting = false);
-      print("Checkout Error: $e");
+      debugPrint('Checkout Error: $e');
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text("Terjadi kesalahan jaringan"),
+          content: Text('Terjadi kesalahan jaringan'),
           backgroundColor: Colors.red,
         ),
       );
     }
   }
 
-  // Filter & Grouping Data
   List<Map<String, dynamic>> get filteredEquipments {
     if (_selectedCategory == "Semua") return _equipments;
     return _equipments
@@ -227,6 +336,46 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
       grouped[item['category']]!.add(item);
     }
     return grouped;
+  }
+
+  int get _totalRental {
+    int total = 0;
+    _cart.forEach((id, qty) {
+      final item = _equipments.cast<Map<String, dynamic>?>().firstWhere(
+        (e) => e?['id'] == id,
+        orElse: () => null,
+      );
+      if (item != null) {
+        final price = (item['price'] is num)
+            ? (item['price'] as num).toInt()
+            : int.tryParse(item['price'].toString()) ?? 0;
+        total += price * qty;
+      }
+    });
+    return total;
+  }
+
+  int get _totalItems {
+    int total = 0;
+    for (final qty in _cart.values) {
+      total += qty;
+    }
+    return total;
+  }
+
+  String _formatRupiah(int nominal) {
+    final str = nominal.toString();
+    String hasil = "";
+    int count = 0;
+    for (int i = str.length - 1; i >= 0; i--) {
+      hasil = str[i] + hasil;
+      count++;
+      if (count == 3 && i != 0) {
+        hasil = ".$hasil";
+        count = 0;
+      }
+    }
+    return "Rp $hasil";
   }
 
   void _tambahItem(int id, int stock) {
@@ -254,92 +403,135 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    String imagePath =
-        widget.dataTiket['image'] ?? 'assets/images/puncak_ciremai.jpg';
+    final rawImage = widget.dataTiket['image'];
 
     return Scaffold(
-      backgroundColor: isDark
-          ? const Color(0xFF121212)
-          : const Color(0xFFF4F6F9),
+      backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
       body: _isLoadingData
-          ? const Center(
-              child: CircularProgressIndicator(color: Color(0xFF2F4B7C)),
+          ? Center(
+              child: CircularProgressIndicator(
+                color: isDark ? const Color(0xFF5EA2E0) : AppColors.primary,
+              ),
             )
           : Stack(
               children: [
                 CustomScrollView(
                   slivers: [
                     SliverAppBar(
-                      expandedHeight: 220.0,
+                      expandedHeight: 220,
                       pinned: true,
                       backgroundColor: isDark
-                          ? const Color(0xFF1E1E1E)
-                          : const Color(0xFF2F4B7C),
+                          ? AppColors.darkSurface
+                          : AppColors.primary,
+                      foregroundColor: Colors.white,
                       leading: IconButton(
-                        icon: const Icon(Icons.arrow_back, color: Colors.white),
+                        icon: const Icon(LucideIcons.arrowLeft),
                         onPressed: () => Navigator.pop(context),
                       ),
-                      flexibleSpace: FlexibleSpaceBar(
-                        title: const Text(
-                          "Sewa Peralatan",
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 18,
-                          ),
+                      title: const Text(
+                        'Sewa peralatan',
+                        style: TextStyle(
+                          fontWeight: FontWeight.w700,
+                          fontSize: 18,
                         ),
+                      ),
+                      flexibleSpace: FlexibleSpaceBar(
                         background: Stack(
                           fit: StackFit.expand,
                           children: [
-                            Image.asset(
-                              imagePath, // Sesuaikan jika menggunakan NetworkImage
-                              fit: BoxFit.cover,
+                            AppNetworkImage(raw: rawImage, fit: BoxFit.cover),
+                            DecoratedBox(
+                              decoration: BoxDecoration(
+                                gradient: LinearGradient(
+                                  begin: Alignment.topCenter,
+                                  end: Alignment.bottomCenter,
+                                  colors: [
+                                    Colors.black.withOpacity(0.2),
+                                    Colors.black.withOpacity(0.15),
+                                    Colors.black.withOpacity(0.55),
+                                  ],
+                                ),
+                              ),
                             ),
-                            Container(color: Colors.black.withOpacity(0.4)),
+                            Positioned(
+                              left: 20,
+                              right: 20,
+                              bottom: 20,
+                              child: Text(
+                                'Tambahkan perlengkapan yang kamu butuhkan',
+                                style: TextStyle(
+                                  color: Colors.white.withOpacity(0.9),
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w500,
+                                ),
+                              ),
+                            ),
                           ],
                         ),
                       ),
                     ),
-
-                    // Kategori Chip
                     SliverToBoxAdapter(
                       child: Container(
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                        padding: const EdgeInsets.symmetric(vertical: 14),
+                        decoration: BoxDecoration(
+                          color: isDark
+                              ? AppColors.darkSurface
+                              : AppColors.surface,
+                          border: Border(
+                            bottom: BorderSide(
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : AppColors.border,
+                            ),
+                          ),
+                        ),
                         child: SingleChildScrollView(
                           scrollDirection: Axis.horizontal,
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           child: Row(
                             children: _categories.map((category) {
-                              bool isSelected = _selectedCategory == category;
+                              final isSelected = _selectedCategory == category;
                               return Padding(
-                                padding: const EdgeInsets.only(right: 10),
+                                padding: const EdgeInsets.only(right: 8),
                                 child: ChoiceChip(
-                                  label: Text(
-                                    category,
-                                    style: TextStyle(
-                                      color: isSelected
-                                          ? Colors.white
-                                          : (isDark
-                                                ? Colors.grey[300]
-                                                : const Color(0xFF2F4B7C)),
-                                      fontWeight: isSelected
-                                          ? FontWeight.bold
-                                          : FontWeight.normal,
-                                    ),
-                                  ),
+                                  label: Text(category),
                                   selected: isSelected,
-                                  selectedColor: const Color(0xFF2F4B7C),
-                                  backgroundColor: isDark
-                                      ? Colors.grey[800]
-                                      : const Color(0xFFE8EEF5),
-                                  showCheckmark: false,
-                                  onSelected: (bool selected) {
-                                    if (selected)
+                                  onSelected: (selected) {
+                                    if (selected) {
                                       setState(
                                         () => _selectedCategory = category,
                                       );
+                                    }
                                   },
+                                  showCheckmark: false,
+                                  selectedColor: isDark
+                                      ? const Color(0xFF5EA2E0)
+                                      : AppColors.primary,
+                                  backgroundColor: isDark
+                                      ? AppColors.darkFieldFill
+                                      : AppColors.fieldFill,
+                                  side: BorderSide(
+                                    color: isSelected
+                                        ? Colors.transparent
+                                        : (isDark
+                                              ? AppColors.darkBorder
+                                              : AppColors.border),
+                                  ),
+                                  labelStyle: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w600,
+                                    color: isSelected
+                                        ? (isDark
+                                              ? const Color(0xFF082033)
+                                              : Colors.white)
+                                        : (isDark
+                                              ? AppColors.darkTextSecondary
+                                              : AppColors.textSecondary),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
                                 ),
                               );
                             }).toList(),
@@ -347,10 +539,8 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                         ),
                       ),
                     ),
-
-                    // Grid Peralatan
                     SliverPadding(
-                      padding: const EdgeInsets.all(20),
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 0),
                       sliver: SliverList(
                         delegate: SliverChildBuilderDelegate((context, index) {
                           String categoryTitle = groupedEquipments.keys
@@ -364,115 +554,157 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                               Padding(
                                 padding: EdgeInsets.only(
                                   bottom: 12,
-                                  top: index == 0 ? 0 : 20,
+                                  top: index == 0 ? 0 : 8,
                                 ),
                                 child: Text(
                                   categoryTitle,
                                   style: TextStyle(
                                     fontSize: 16,
-                                    fontWeight: FontWeight.bold,
+                                    fontWeight: FontWeight.w700,
                                     color: isDark
-                                        ? Colors.white
-                                        : const Color(0xFF2F4B7C),
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.textPrimary,
                                   ),
                                 ),
                               ),
-                              GridView.builder(
-                                padding: EdgeInsets.zero,
-                                shrinkWrap: true,
-                                physics: const NeverScrollableScrollPhysics(),
-                                gridDelegate:
-                                    const SliverGridDelegateWithFixedCrossAxisCount(
-                                      crossAxisCount: 2,
-                                      crossAxisSpacing: 15,
-                                      mainAxisSpacing: 15,
-                                      childAspectRatio: 0.75,
-                                    ),
-                                itemCount: items.length,
-                                itemBuilder: (context, itemIndex) {
-                                  final item = items[itemIndex];
-                                  final int qty = _cart[item['id']] ?? 0;
-                                  return _buildEquipmentCard(item, qty, isDark);
-                                },
-                              ),
+                              ...items.map((item) {
+                                final int qty = _cart[item['id']] ?? 0;
+                                return Padding(
+                                  padding: const EdgeInsets.only(bottom: 12),
+                                  child: _EquipmentCard(
+                                    item: item,
+                                    qty: qty,
+                                    isDark: isDark,
+                                    formatRupiah: _formatRupiah,
+                                    onAdd: () =>
+                                        _tambahItem(item['id'], item['stock']),
+                                    onRemove: () => _kurangiItem(item['id']),
+                                  ),
+                                );
+                              }),
+                              const SizedBox(height: 8),
                             ],
                           );
                         }, childCount: groupedEquipments.keys.length),
                       ),
                     ),
-
-                    // Input Promo
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 20,
-                          vertical: 10,
-                        ),
-                        child: TextField(
-                          controller: _promoController,
-                          decoration: InputDecoration(
-                            hintText: "Masukkan Kode Promo (Opsional)",
-                            filled: true,
-                            fillColor: isDark ? Colors.grey[800] : Colors.white,
-                            prefixIcon: const Icon(
-                              Icons.local_offer,
-                              color: Color(0xFF2F4B7C),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 0),
+                        child: Container(
+                          padding: const EdgeInsets.all(16),
+                          decoration: BoxDecoration(
+                            color: isDark
+                                ? AppColors.darkSurface
+                                : AppColors.surface,
+                            borderRadius: AppRadius.lgRadius,
+                            border: Border.all(
+                              color: isDark
+                                  ? AppColors.darkBorder
+                                  : AppColors.border,
                             ),
-                            border: OutlineInputBorder(
-                              borderRadius: BorderRadius.circular(12),
-                              borderSide: BorderSide.none,
-                            ),
+                          ),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                'Kode promo',
+                                style: TextStyle(
+                                  fontSize: 13,
+                                  fontWeight: FontWeight.w600,
+                                  color: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 8),
+                              TextField(
+                                controller: _promoController,
+                                decoration: const InputDecoration(
+                                  hintText: 'Masukkan kode promo (opsional)',
+                                  prefixIcon: Icon(LucideIcons.tag, size: 20),
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                       ),
                     ),
-
-                    const SliverToBoxAdapter(child: SizedBox(height: 120)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 140)),
                   ],
                 ),
-
-                // Bottom Bar Checkout
                 Positioned(
-                  bottom: 0,
                   left: 0,
                   right: 0,
+                  bottom: 0,
                   child: Container(
-                    padding: const EdgeInsets.all(20),
+                    padding: EdgeInsets.fromLTRB(
+                      20,
+                      14,
+                      20,
+                      14 + MediaQuery.of(context).padding.bottom,
+                    ),
                     decoration: BoxDecoration(
-                      color: isDark ? const Color(0xFF1E1E1E) : Colors.white,
+                      color: isDark ? AppColors.darkSurface : AppColors.surface,
+                      border: Border(
+                        top: BorderSide(
+                          color: isDark
+                              ? AppColors.darkBorder
+                              : AppColors.border,
+                        ),
+                      ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
+                          color: Colors.black.withOpacity(isDark ? 0.2 : 0.06),
+                          blurRadius: 16,
                           offset: const Offset(0, -4),
-                          blurRadius: 10,
                         ),
                       ],
                     ),
-                    child: ElevatedButton(
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: const Color(0xFF2F4B7C),
-                        padding: const EdgeInsets.symmetric(vertical: 15),
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                _totalItems > 0
+                                    ? 'Total sewa ($_totalItems item)'
+                                    : 'Total sewa',
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w500,
+                                  color: isDark
+                                      ? AppColors.darkTextSecondary
+                                      : AppColors.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(height: 2),
+                              Text(
+                                _formatRupiah(_totalRental),
+                                style: TextStyle(
+                                  fontSize: 20,
+                                  fontWeight: FontWeight.w800,
+                                  letterSpacing: -0.3,
+                                  color: isDark
+                                      ? AppColors.darkTextPrimary
+                                      : AppColors.textPrimary,
+                                ),
+                              ),
+                            ],
+                          ),
                         ),
-                      ),
-                      onPressed: _isSubmitting ? null : _submitBooking,
-                      child: _isSubmitting
-                          ? const SizedBox(
-                              height: 20,
-                              width: 20,
-                              child: CircularProgressIndicator(
-                                color: Colors.white,
-                                strokeWidth: 2,
-                              ),
-                            )
-                          : const Text(
-                              "Lanjut Pembayaran",
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.bold,
-                              ),
-                            ),
+                        const SizedBox(width: 14),
+                        Expanded(
+                          child: PrimaryButton(
+                            label: 'Lanjut pembayaran',
+                            isLoading: _isSubmitting,
+                            onPressed: _isSubmitting ? null : _submitBooking,
+                            fullWidth: true,
+                          ),
+                        ),
+                      ],
                     ),
                   ),
                 ),
@@ -480,119 +712,190 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
             ),
     );
   }
+}
 
-  Widget _buildEquipmentCard(Map<String, dynamic> item, int qty, bool isDark) {
+class _EquipmentCard extends StatelessWidget {
+  const _EquipmentCard({
+    required this.item,
+    required this.qty,
+    required this.isDark,
+    required this.formatRupiah,
+    required this.onAdd,
+    required this.onRemove,
+  });
+
+  final Map<String, dynamic> item;
+  final int qty;
+  final bool isDark;
+  final String Function(int) formatRupiah;
+  final VoidCallback onAdd;
+  final VoidCallback onRemove;
+
+  @override
+  Widget build(BuildContext context) {
+    final price = (item['price'] is num)
+        ? (item['price'] as num).toInt()
+        : int.tryParse(item['price'].toString()) ?? 0;
+    final stock = (item['stock'] is num)
+        ? (item['stock'] as num).toInt()
+        : int.tryParse(item['stock'].toString()) ?? 0;
+    final outOfStock = stock <= 0;
+
     return Container(
       decoration: BoxDecoration(
-        color: isDark ? Colors.grey[900] : Colors.white,
-        borderRadius: BorderRadius.circular(12),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.3 : 0.05),
-            blurRadius: 5,
-            offset: const Offset(0, 3),
-          ),
-        ],
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+        boxShadow: isDark ? null : AppShadows.soft(Colors.black),
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Expanded(
-            flex: 4,
-            child: Container(
-              width: double.infinity,
-              decoration: BoxDecoration(
-                color: isDark ? Colors.grey[800] : Colors.grey[100],
-                borderRadius: const BorderRadius.vertical(
-                  top: Radius.circular(12),
-                ),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: SizedBox(
+                width: 92,
+                height: 92,
+                child: AppNetworkImage(raw: item['image'], fit: BoxFit.cover),
               ),
-              child: Icon(Icons.inventory_2, size: 50, color: Colors.grey[400]),
             ),
-          ),
-          Expanded(
-            flex: 4,
-            child: Padding(
-              padding: const EdgeInsets.all(10),
+            const SizedBox(width: 12),
+            Expanded(
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  Column(
+                  Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(
-                        item['name'],
-                        style: TextStyle(
-                          fontWeight: FontWeight.bold,
-                          fontSize: 14,
-                          color: isDark ? Colors.white : Colors.black87,
+                      Expanded(
+                        child: Text(
+                          item['name']?.toString() ?? '-',
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
+                          ),
                         ),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
                       ),
-                      Text(
-                        "Sisa: ${item['stock']}",
-                        style: TextStyle(fontSize: 11, color: Colors.grey[600]),
-                      ),
+                      if (qty > 0)
+                        StatusBadge(
+                          label: '$qty dipilih',
+                          tone: BadgeTone.primary,
+                          compact: true,
+                        ),
                     ],
                   ),
+                  const SizedBox(height: 4),
                   Text(
-                    "Rp ${item['price']}",
-                    style: const TextStyle(
-                      fontWeight: FontWeight.bold,
+                    '${formatRupiah(price)} / hari',
+                    style: TextStyle(
                       fontSize: 13,
-                      color: Color(0xFF4CAF50),
+                      fontWeight: FontWeight.w700,
+                      color: isDark
+                          ? const Color(0xFF4ADE80)
+                          : AppColors.success,
                     ),
                   ),
+                  const SizedBox(height: 4),
+                  Text(
+                    outOfStock ? 'Stok habis' : 'Stok tersedia: $stock',
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: outOfStock
+                          ? (isDark
+                                ? const Color(0xFFF87171)
+                                : AppColors.danger)
+                          : (isDark
+                                ? AppColors.darkTextSecondary
+                                : AppColors.textSecondary),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
-                      if (qty > 0) ...[
-                        GestureDetector(
-                          onTap: () => _kurangiItem(item['id']),
-                          child: Container(
-                            padding: const EdgeInsets.all(4),
-                            decoration: BoxDecoration(
-                              color: isDark
-                                  ? Colors.grey[700]
-                                  : Colors.grey[200],
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                            child: const Icon(Icons.remove, size: 16),
-                          ),
-                        ),
-                        Text(
-                          "$qty",
+                      _StepperButton(
+                        isDark: isDark,
+                        icon: LucideIcons.minus,
+                        onTap: qty > 0 ? onRemove : null,
+                      ),
+                      Container(
+                        width: 44,
+                        alignment: Alignment.center,
+                        child: Text(
+                          '$qty',
                           style: TextStyle(
-                            fontWeight: FontWeight.bold,
-                            color: isDark ? Colors.white : Colors.black,
+                            fontSize: 15,
+                            fontWeight: FontWeight.w700,
+                            color: isDark
+                                ? AppColors.darkTextPrimary
+                                : AppColors.textPrimary,
                           ),
                         ),
-                      ] else
-                        const Spacer(),
-                      GestureDetector(
-                        onTap: () => _tambahItem(item['id'], item['stock']),
-                        child: Container(
-                          padding: const EdgeInsets.all(4),
-                          decoration: BoxDecoration(
-                            color: const Color(0xFF2F4B7C),
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                          child: const Icon(
-                            Icons.add,
-                            size: 16,
-                            color: Colors.white,
-                          ),
-                        ),
+                      ),
+                      _StepperButton(
+                        isDark: isDark,
+                        icon: LucideIcons.plus,
+                        filled: true,
+                        onTap: outOfStock ? null : onAdd,
                       ),
                     ],
                   ),
                 ],
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _StepperButton extends StatelessWidget {
+  const _StepperButton({
+    required this.isDark,
+    required this.icon,
+    required this.onTap,
+    this.filled = false,
+  });
+
+  final bool isDark;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final bool filled;
+
+  @override
+  Widget build(BuildContext context) {
+    final disabled = onTap == null;
+    final bg = filled
+        ? (isDark ? const Color(0xFF5EA2E0) : AppColors.primary)
+        : (isDark ? AppColors.darkFieldFill : AppColors.fieldFill);
+    final fg = filled
+        ? (isDark ? const Color(0xFF082033) : Colors.white)
+        : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
+    return Material(
+      color: disabled ? bg.withOpacity(0.45) : bg,
+      borderRadius: BorderRadius.circular(12),
+      child: InkWell(
+        onTap: onTap,
+        borderRadius: BorderRadius.circular(12),
+        child: SizedBox(
+          width: 38,
+          height: 38,
+          child: Icon(
+            icon,
+            size: 18,
+            color: disabled ? fg.withOpacity(0.5) : fg,
           ),
-        ],
+        ),
       ),
     );
   }

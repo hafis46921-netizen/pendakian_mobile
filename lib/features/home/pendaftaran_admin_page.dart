@@ -1,11 +1,15 @@
-import 'package:flutter/material.dart';
-import 'package:flutter/cupertino.dart'; // Ikon & indikator khas iOS
-import 'package:http/http.dart' as http;
 import 'dart:convert';
+
 import 'package:file_picker/file_picker.dart';
+import 'package:flutter/material.dart';
+import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
+import '../../theme/app_theme.dart';
+import '../../widgets/custom_button.dart';
+import '../../widgets/custom_textfield.dart';
+import '../../widgets/status_badge.dart';
 import 'syarat_ketentuan_admin_page.dart';
 
 class PendaftaranAdminGunungPage extends StatefulWidget {
@@ -339,352 +343,143 @@ class _PendaftaranAdminGunungPageState
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-
-    final iosBackgroundColor = isDark
-        ? const Color(0xFF1C1C1E)
-        : const Color(0xFFF2F2F7);
-    final iosCardColor = isDark ? const Color(0xFF2C2C2E) : Colors.white;
-    final iosSecondaryTextColor = isDark ? Colors.grey[400] : Colors.grey[600];
+    final bg = isDark ? AppColors.darkBackground : AppColors.background;
 
     return Scaffold(
-      backgroundColor: iosBackgroundColor,
-      body: Column(
-        children: [
-          /// HEADER
-          Stack(
-            children: [
-              Container(
-                height: 180,
-                width: double.infinity,
-                decoration: const BoxDecoration(
-                  image: DecorationImage(
-                    image: AssetImage('assets/images/puncak_ciremai.jpg'),
-                    fit: BoxFit.cover,
-                  ),
-                ),
-              ),
-              Container(
-                height: 180,
-                decoration: BoxDecoration(
-                  gradient: LinearGradient(
-                    begin: Alignment.topCenter,
-                    end: Alignment.bottomCenter,
-                    colors: [
-                      Colors.black.withOpacity(0.5),
-                      iosBackgroundColor.withOpacity(0.8),
-                      iosBackgroundColor,
-                    ],
-                  ),
-                ),
-              ),
-              Positioned(
-                top: 50,
-                left: 8,
-                right: 16,
-                child: Row(
-                  children: [
-                    IconButton(
-                      icon: const Icon(
-                        CupertinoIcons.back,
-                        color: Colors.white,
-                        size: 28,
-                      ),
-                      onPressed: () => Navigator.pop(context),
-                    ),
-                    const Expanded(
-                      child: Text(
-                        "Ajukan Admin Gunung",
-                        style: TextStyle(
-                          color: Colors.white,
-                          fontSize: 22,
-                          fontWeight: FontWeight.bold,
-                          letterSpacing: -0.5,
-                        ),
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: "Muat ulang status",
-                      icon: const Icon(
-                        CupertinoIcons.refresh,
-                        color: Colors.white,
-                        size: 22,
-                      ),
-                      onPressed: _isLoadingStatus ? null : _fetchStatus,
-                    ),
-                  ],
-                ),
-              ),
-            ],
+      backgroundColor: bg,
+      appBar: AppBar(
+        title: const Text('Ajukan admin gunung'),
+        actions: [
+          IconButton(
+            tooltip: 'Muat ulang status',
+            icon: const Icon(Icons.refresh_rounded),
+            onPressed: _isLoadingStatus ? null : _fetchStatus,
           ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: _isLoadingStatus
+          ? const Center(child: CircularProgressIndicator())
+          : SingleChildScrollView(
+              padding: const EdgeInsets.fromLTRB(
+                AppSpacing.page,
+                AppSpacing.page,
+                AppSpacing.page,
+                120,
+              ),
+              child: _isSuccess
+                  ? _buildSuccessView(isDark)
+                  : _buildFormContent(isDark),
+            ),
+    );
+  }
 
-          /// BODY CONTENT
-          Expanded(
-            child: _isLoadingStatus
-                ? const Center(child: CupertinoActivityIndicator())
-                : SingleChildScrollView(
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 8,
-                    ),
-                    child: _isSuccess
-                        ? _buildSuccessView(isDark, iosCardColor)
-                        : _buildFormContent(
-                            isDark,
-                            iosCardColor,
-                            iosSecondaryTextColor,
-                          ),
-                  ),
+  Widget _buildSuccessView(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(24),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.xlRadius,
+        border: Border.all(color: border),
+      ),
+      child: Column(
+        children: [
+          Container(
+            width: 72,
+            height: 72,
+            decoration: BoxDecoration(
+              color: AppColors.success.withOpacity(isDark ? 0.16 : 0.1),
+              shape: BoxShape.circle,
+            ),
+            child: const Icon(
+              Icons.check_circle_rounded,
+              color: AppColors.success,
+              size: 40,
+            ),
+          ),
+          const SizedBox(height: 16),
+          Text(
+            'Pengajuan berhasil dikirim',
+            textAlign: TextAlign.center,
+            style: TextStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w800,
+              color: textPrimary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Pengajuan Admin Gunung kamu sedang diverifikasi oleh Super Admin. Pantau statusnya di riwayat.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13, height: 1.55, color: textSecondary),
+          ),
+          const SizedBox(height: 24),
+          PrimaryButton(
+            label: 'Lihat riwayat pendaftaran',
+            onPressed: () async {
+              await _fetchStatus();
+              if (!mounted) return;
+              Navigator.pushNamedAndRemoveUntil(
+                context,
+                '/main-history',
+                (route) => false,
+              );
+            },
+          ),
+          const SizedBox(height: 10),
+          PrimaryButton(
+            label: 'Tutup',
+            variant: AppButtonVariant.outline,
+            onPressed: () => setState(() => _isSuccess = false),
           ),
         ],
       ),
     );
   }
 
-  Widget _buildSuccessView(bool isDark, Color cardColor) {
-    return Column(
-      children: [
-        Container(
-          width: double.infinity,
-          padding: const EdgeInsets.all(24),
-          decoration: BoxDecoration(
-            color: cardColor,
-            borderRadius: BorderRadius.circular(16),
-          ),
-          child: Column(
-            children: [
-              Container(
-                width: 64,
-                height: 64,
-                decoration: BoxDecoration(
-                  color: Colors.green.withOpacity(0.12),
-                  shape: BoxShape.circle,
-                ),
-                child: const Icon(
-                  CupertinoIcons.check_mark_circled_solid,
-                  color: Colors.green,
-                  size: 40,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Text(
-                "Pengajuan Berhasil Dikirim",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 18,
-                  fontWeight: FontWeight.bold,
-                  color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                ),
-              ),
-              const SizedBox(height: 6),
-              Text(
-                "Pengajuan Admin Gunung kamu sedang diverifikasi oleh Super Admin. Pantau statusnya di riwayat.",
-                textAlign: TextAlign.center,
-                style: TextStyle(
-                  fontSize: 13,
-                  height: 1.4,
-                  color: isDark ? Colors.grey[400] : Colors.grey[600],
-                ),
-              ),
-              const SizedBox(height: 20),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  color: const Color(0xFF2F4B7C),
-                  borderRadius: BorderRadius.circular(12),
-                  onPressed: () async {
-                    await _fetchStatus();
-                    if (!mounted) return;
-                    Navigator.pushNamedAndRemoveUntil(
-                      context,
-                      '/main-history',
-                      (route) => false,
-                    );
-                  },
-                  child: const Text(
-                    "Lihat Riwayat Pendaftaran",
-                    style: TextStyle(fontWeight: FontWeight.bold),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 10),
-              SizedBox(
-                width: double.infinity,
-                child: CupertinoButton(
-                  padding: const EdgeInsets.symmetric(vertical: 13),
-                  color: isDark ? Colors.grey[800] : const Color(0xFFE9EDF5),
-                  borderRadius: BorderRadius.circular(12),
-                  onPressed: () => setState(() => _isSuccess = false),
-                  child: Text(
-                    "Tutup",
-                    style: TextStyle(
-                      fontWeight: FontWeight.bold,
-                      color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildFormContent(
-    bool isDark,
-    Color cardColor,
-    Color? secondaryTextColor,
-  ) {
+  Widget _buildFormContent(bool isDark) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        if (_isPending) _buildStatusBannerPending(isDark, cardColor),
-        if (_isApproved) _buildStatusBannerApproved(isDark, cardColor),
-        if (_isRejected) _buildStatusBannerRejected(isDark, cardColor),
+        if (_isPending) _buildStatusBannerPending(isDark),
+        if (_isApproved) _buildStatusBannerApproved(isDark),
+        if (_isRejected) _buildStatusBannerRejected(isDark),
         if (!_isPending && !_isApproved) ...[
-          /// INFO
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Icon(
-                  CupertinoIcons.info_circle,
-                  color: Color(0xFF2F4B7C),
-                  size: 22,
-                ),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    "Pengajuan ini akan dikirim ke Super Admin untuk diverifikasi. Pastikan data gunung dan dokumen yang diupload valid.",
-                    style: TextStyle(
-                      fontSize: 13,
-                      color: isDark ? Colors.grey[300] : Colors.grey[800],
-                      height: 1.4,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          _buildSectionHeader("INFORMASI PERAN"),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Row(
-              children: [
-                const Icon(
-                  CupertinoIcons.person_badge_plus,
-                  color: Color(0xFF2F4B7C),
-                  size: 20,
-                ),
-                const SizedBox(width: 12),
-                const Text("Pengajuan sebagai", style: TextStyle(fontSize: 14)),
-                const Spacer(),
-                Text(
-                  "Admin Gunung",
-                  style: TextStyle(
-                    fontSize: 14,
-                    fontWeight: FontWeight.w600,
-                    color: secondaryTextColor,
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 22),
-          _buildSectionHeader("DATA GUNUNG"),
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-            decoration: BoxDecoration(
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-            ),
-            child: Form(
-              key: _formKey,
-              child: Column(
-                children: [
-                  _buildTextField(
-                    controller: _namaGunungController,
-                    label: "Nama Gunung",
-                    hint: "Contoh: Gunung Ciremai",
-                    isDark: isDark,
-                    isRequired: true,
-                  ),
-                  Divider(height: 1, color: Colors.grey.withOpacity(0.25)),
-                  _buildTextField(
-                    controller: _lokasiController,
-                    label: "Lokasi",
-                    hint: "Contoh: Jawa Barat",
-                    isDark: isDark,
-                    isRequired: true,
-                  ),
-                  Divider(height: 1, color: Colors.grey.withOpacity(0.25)),
-                  _buildTextField(
-                    controller: _deskripsiController,
-                    label: "Deskripsi / Keterangan",
-                    hint:
-                        "Jelaskan alasan pengajuan atau informasi tambahan tentang pengelolaan gunung.",
-                    isDark: isDark,
-                    maxLines: 4,
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 22),
-          _buildSectionHeader("DOKUMEN PERSYARATAN (WAJIB)"),
-          _buildUploadSection(isDark, cardColor, secondaryTextColor),
-          const SizedBox(height: 40),
-          SizedBox(
-            width: double.infinity,
-            child: CupertinoButton(
-              padding: const EdgeInsets.symmetric(vertical: 14),
-              color: const Color(0xFF2F4B7C),
-              disabledColor: const Color(0xFF2F4B7C).withOpacity(0.5),
-              borderRadius: BorderRadius.circular(12),
-              onPressed: _isSubmitting ? null : _handleSubmit,
-              child: _isSubmitting
-                  ? const CupertinoActivityIndicator(color: Colors.white)
-                  : const Text(
-                      "Kirim Pengajuan",
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                        letterSpacing: -0.3,
-                      ),
-                    ),
-            ),
+          _buildInfoCard(isDark),
+          const SizedBox(height: AppSpacing.xl),
+          _buildSectionLabel('Informasi peran'),
+          _buildRoleCard(isDark),
+          const SizedBox(height: AppSpacing.xl),
+          _buildSectionLabel('Data gunung'),
+          _buildFormCard(isDark),
+          const SizedBox(height: AppSpacing.xl),
+          _buildSectionLabel('Dokumen persyaratan'),
+          _buildUploadSection(isDark),
+          const SizedBox(height: 28),
+          PrimaryButton(
+            label: 'Kirim pengajuan',
+            isLoading: _isSubmitting,
+            onPressed: _isSubmitting ? null : _handleSubmit,
           ),
           const SizedBox(height: 24),
         ],
         if (_isPending || _isApproved) ...[
-          const SizedBox(height: 18),
-          SizedBox(
-            width: double.infinity,
-            child: CupertinoButton(
-              padding: const EdgeInsets.symmetric(vertical: 13),
-              color: cardColor,
-              borderRadius: BorderRadius.circular(12),
-              onPressed: _fetchStatus,
-              child: const Text(
-                "Muat Ulang Status",
-                style: TextStyle(fontWeight: FontWeight.bold),
-              ),
-            ),
+          const SizedBox(height: AppSpacing.lg),
+          PrimaryButton(
+            label: 'Muat ulang status',
+            variant: AppButtonVariant.outline,
+            icon: Icons.refresh_rounded,
+            onPressed: _fetchStatus,
           ),
           const SizedBox(height: 24),
         ],
@@ -692,212 +487,390 @@ class _PendaftaranAdminGunungPageState
     );
   }
 
-  Widget _buildUploadSection(
-    bool isDark,
-    Color cardColor,
-    Color? secondaryTextColor,
-  ) {
+  Widget _buildInfoCard(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Icon(
+            Icons.info_outline_rounded,
+            color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+            size: 22,
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              'Pengajuan ini akan dikirim ke Super Admin untuk diverifikasi. Pastikan data gunung dan dokumen yang diupload valid.',
+              style: TextStyle(fontSize: 13, height: 1.5, color: textSecondary),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildRoleCard(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(color: border),
+      ),
+      child: Row(
+        children: [
+          Icon(
+            Icons.badge_outlined,
+            color: isDark ? const Color(0xFF93C5FD) : AppColors.primary,
+            size: 20,
+          ),
+          const SizedBox(width: 12),
+          Text(
+            'Pengajuan sebagai',
+            style: TextStyle(fontSize: 14, color: textPrimary),
+          ),
+          const Spacer(),
+          const StatusBadge(
+            label: 'Admin Gunung',
+            tone: BadgeTone.primary,
+            compact: true,
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildFormCard(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
+      ),
+      child: Form(
+        key: _formKey,
+        child: Column(
+          children: [
+            CustomTextField(
+              controller: _namaGunungController,
+              label: 'Nama gunung *',
+              hint: 'Contoh: Gunung Ciremai',
+              prefixIcon: Icons.terrain_rounded,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Nama gunung wajib diisi';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            CustomTextField(
+              controller: _lokasiController,
+              label: 'Lokasi *',
+              hint: 'Contoh: Jawa Barat',
+              prefixIcon: Icons.location_on_outlined,
+              validator: (value) {
+                if (value == null || value.trim().isEmpty) {
+                  return 'Lokasi wajib diisi';
+                }
+                return null;
+              },
+            ),
+            const SizedBox(height: 14),
+            CustomTextField(
+              controller: _deskripsiController,
+              label: 'Deskripsi / keterangan',
+              hint:
+                  'Jelaskan alasan pengajuan atau informasi tambahan tentang pengelolaan gunung.',
+              maxLines: 4,
+              minLines: 3,
+              textInputAction: TextInputAction.newline,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildUploadSection(bool isDark) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+
     return Container(
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
+        color: surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(color: border),
       ),
       child: Column(
         children: [
           InkWell(
             onTap: _isSubmitting ? null : pickFiles,
-            borderRadius: BorderRadius.only(
-              topLeft: const Radius.circular(12),
-              topRight: const Radius.circular(12),
-              bottomLeft: Radius.circular(selectedFiles.isEmpty ? 12 : 0),
-              bottomRight: Radius.circular(selectedFiles.isEmpty ? 12 : 0),
+            borderRadius: BorderRadius.vertical(
+              top: const Radius.circular(AppRadius.lg),
+              bottom: Radius.circular(selectedFiles.isEmpty ? AppRadius.lg : 0),
             ),
             child: Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 16),
               child: Row(
                 children: [
-                  const Icon(
-                    CupertinoIcons.arrow_up_doc,
-                    color: Color(0xFF2F4B7C),
-                  ),
-                  const SizedBox(width: 12),
-                  const Text(
-                    "Tambah Dokumen Pendukung",
-                    style: TextStyle(
-                      fontSize: 16,
-                      color: Color(0xFF2F4B7C),
-                      fontWeight: FontWeight.w500,
+                  Container(
+                    width: 40,
+                    height: 40,
+                    decoration: BoxDecoration(
+                      color: AppColors.primary.withOpacity(
+                        isDark ? 0.18 : 0.08,
+                      ),
+                      borderRadius: BorderRadius.circular(12),
+                    ),
+                    child: Icon(
+                      Icons.upload_file_rounded,
+                      color: isDark
+                          ? const Color(0xFF93C5FD)
+                          : AppColors.primary,
                     ),
                   ),
-                  const Spacer(),
-                  Icon(CupertinoIcons.plus, size: 18, color: Colors.grey[400]),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Tambah dokumen pendukung',
+                          style: TextStyle(
+                            fontSize: 14,
+                            fontWeight: FontWeight.w700,
+                            color: textPrimary,
+                          ),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          'PDF/JPG/PNG, maksimal 4MB per file',
+                          style: TextStyle(fontSize: 12, color: textSecondary),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Icon(
+                    Icons.add_circle_outline_rounded,
+                    color: isDark
+                        ? AppColors.darkTextMuted
+                        : AppColors.textMuted,
+                  ),
                 ],
               ),
             ),
           ),
           if (selectedFiles.isNotEmpty) ...[
-            Divider(height: 1, thickness: 0.5, color: Colors.grey[300]),
+            Divider(height: 1, color: border),
             ListView.separated(
               shrinkWrap: true,
               physics: const NeverScrollableScrollPhysics(),
               itemCount: selectedFiles.length,
-              separatorBuilder: (context, index) => Divider(
-                height: 1,
-                thickness: 0.5,
-                indent: 48,
-                color: Colors.grey[300],
-              ),
+              separatorBuilder: (_, __) => Divider(height: 1, color: border),
               itemBuilder: (context, index) {
                 final file = selectedFiles[index];
                 return ListTile(
-                  leading: const Icon(CupertinoIcons.doc, color: Colors.grey),
+                  contentPadding: const EdgeInsets.symmetric(
+                    horizontal: 16,
+                    vertical: 2,
+                  ),
+                  leading: Container(
+                    width: 36,
+                    height: 36,
+                    decoration: BoxDecoration(
+                      color: AppColors.info.withOpacity(isDark ? 0.14 : 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: const Icon(
+                      Icons.description_outlined,
+                      size: 18,
+                      color: AppColors.info,
+                    ),
+                  ),
                   title: Text(
                     file.name,
-                    style: const TextStyle(fontSize: 14),
                     maxLines: 1,
                     overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: textPrimary,
+                    ),
                   ),
                   subtitle: Text(
                     _formatSize(file.size),
-                    style: TextStyle(fontSize: 11, color: secondaryTextColor),
+                    style: TextStyle(fontSize: 12, color: textSecondary),
                   ),
                   trailing: IconButton(
                     icon: const Icon(
-                      CupertinoIcons.minus_circle_fill,
-                      color: Colors.red,
+                      Icons.remove_circle_outline_rounded,
+                      color: AppColors.danger,
                     ),
                     onPressed: _isSubmitting
                         ? null
-                        : () {
-                            setState(() {
-                              selectedFiles.removeAt(index);
-                            });
-                          },
+                        : () => setState(() => selectedFiles.removeAt(index)),
                   ),
                 );
               },
             ),
           ],
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
-            child: Align(
-              alignment: Alignment.centerLeft,
-              child: Text(
-                "Format: PDF/JPG/PNG, maksimal 4MB per file.",
-                style: TextStyle(fontSize: 11, color: secondaryTextColor),
-              ),
-            ),
-          ),
         ],
       ),
     );
   }
 
-  Widget _buildTextField({
-    required TextEditingController controller,
-    required String label,
-    required String hint,
-    required bool isDark,
-    bool isRequired = false,
-    int maxLines = 1,
-  }) {
-    return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 10),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label + (isRequired ? " *" : ""),
-            style: TextStyle(
-              fontSize: 12,
-              fontWeight: FontWeight.w600,
-              color: isDark ? Colors.grey[400] : Colors.grey[600],
-              letterSpacing: 0.2,
-            ),
-          ),
-          const SizedBox(height: 6),
-          TextFormField(
-            controller: controller,
-            maxLines: maxLines,
-            textInputAction: maxLines == 1
-                ? TextInputAction.next
-                : TextInputAction.newline,
-            style: TextStyle(
-              fontSize: 15,
-              color: isDark ? Colors.white : Colors.black87,
-            ),
-            decoration: InputDecoration(
-              hintText: hint,
-              hintStyle: TextStyle(
-                fontSize: 13,
-                color: isDark ? Colors.grey[600] : Colors.grey[400],
-              ),
-              border: InputBorder.none,
-              isDense: true,
-              contentPadding: const EdgeInsets.symmetric(vertical: 8),
-            ),
-            validator: isRequired
-                ? (value) {
-                    if (value == null || value.trim().isEmpty) {
-                      return "$label wajib diisi";
-                    }
-                    return null;
-                  }
-                : null,
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusBannerPending(bool isDark, Color cardColor) {
+  Widget _buildStatusBannerPending(bool isDark) {
     final gunung = _notesValue(
       _latestRequest?['notes']?.toString(),
       'Nama Gunung',
     );
     final lokasi = _notesValue(_latestRequest?['notes']?.toString(), 'Lokasi');
+    return _statusBanner(
+      isDark: isDark,
+      tone: BadgeTone.warning,
+      icon: Icons.hourglass_top_rounded,
+      title: 'Pengajuan sedang diverifikasi',
+      message:
+          'Kamu masih memiliki pengajuan Admin Gunung yang menunggu keputusan Super Admin.',
+      footer: [gunung, lokasi].where((e) => e.isNotEmpty).join(' • '),
+    );
+  }
+
+  Widget _buildStatusBannerApproved(bool isDark) {
+    return _statusBanner(
+      isDark: isDark,
+      tone: BadgeTone.success,
+      icon: Icons.verified_rounded,
+      title: 'Kamu sudah menjadi Admin Gunung',
+      message:
+          'Pengajuan kamu telah disetujui. Silakan kelola gunung melalui dashboard web admin.',
+    );
+  }
+
+  Widget _buildStatusBannerRejected(bool isDark) {
+    final reason = _latestRequest?['reason']?.toString() ?? '';
+    return Padding(
+      padding: const EdgeInsets.only(bottom: AppSpacing.lg),
+      child: _statusBanner(
+        isDark: isDark,
+        tone: BadgeTone.danger,
+        icon: Icons.cancel_rounded,
+        title: 'Pengajuan sebelumnya ditolak',
+        message: reason.isNotEmpty
+            ? 'Alasan: $reason'
+            : 'Kamu bisa memperbaiki data dan dokumen lalu mengajukan ulang.',
+      ),
+    );
+  }
+
+  Widget _statusBanner({
+    required bool isDark,
+    required BadgeTone tone,
+    required IconData icon,
+    required String title,
+    required String message,
+    String? footer,
+  }) {
+    final (bg, fg) = switch (tone) {
+      BadgeTone.warning => (
+        AppColors.warning.withOpacity(isDark ? 0.14 : 0.1),
+        isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
+      ),
+      BadgeTone.success => (
+        AppColors.success.withOpacity(isDark ? 0.14 : 0.1),
+        isDark ? const Color(0xFF4ADE80) : AppColors.success,
+      ),
+      BadgeTone.danger => (
+        AppColors.danger.withOpacity(isDark ? 0.14 : 0.1),
+        isDark ? const Color(0xFFF87171) : AppColors.danger,
+      ),
+      _ => (AppColors.infoSoft, AppColors.info),
+    };
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
     return Container(
       width: double.infinity,
       padding: const EdgeInsets.all(16),
       decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.orange.withOpacity(0.4)),
+        color: surface,
+        borderRadius: AppRadius.mdRadius,
+        border: Border.all(color: border),
       ),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const Icon(CupertinoIcons.time, color: Colors.orange, size: 24),
+          Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
+            child: Icon(icon, color: fg, size: 22),
+          ),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  "Pengajuan sedang diverifikasi",
+                  title,
                   style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
+                    fontSize: 14,
+                    fontWeight: FontWeight.w700,
+                    color: textPrimary,
                   ),
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  "Kamu masih memiliki pengajuan Admin Gunung yang menunggu keputusan Super Admin.",
+                  message,
                   style: TextStyle(
                     fontSize: 12,
-                    height: 1.4,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
+                    height: 1.5,
+                    color: textSecondary,
                   ),
                 ),
-                if (gunung.isNotEmpty || lokasi.isNotEmpty) ...[
+                if (footer != null && footer.isNotEmpty) ...[
                   const SizedBox(height: 8),
                   Text(
-                    [gunung, lokasi].where((e) => e.isNotEmpty).join(" • "),
+                    footer,
                     style: TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
-                      color: isDark ? Colors.grey[300] : Colors.grey[800],
+                      color: textPrimary,
                     ),
                   ),
                 ],
@@ -909,114 +882,16 @@ class _PendaftaranAdminGunungPageState
     );
   }
 
-  Widget _buildStatusBannerApproved(bool isDark, Color cardColor) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.green.withOpacity(0.4)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            CupertinoIcons.check_mark_circled_solid,
-            color: Colors.green,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Kamu sudah menjadi Admin Gunung",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  "Pengajuan kamu telah disetujui. Silakan kelola gunung melalui dashboard web admin.",
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildStatusBannerRejected(bool isDark, Color cardColor) {
-    final reason = _latestRequest?['reason']?.toString() ?? '';
-    return Container(
-      width: double.infinity,
-      margin: const EdgeInsets.only(bottom: 18),
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: Colors.red.withOpacity(0.4)),
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          const Icon(
-            CupertinoIcons.xmark_circle_fill,
-            color: Colors.red,
-            size: 24,
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  "Pengajuan sebelumnya ditolak",
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.bold,
-                    color: isDark ? Colors.white : const Color(0xFF2F4B7C),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  reason.isNotEmpty
-                      ? "Alasan: $reason"
-                      : "Kamu bisa memperbaiki data dan dokumen lalu mengajukan ulang.",
-                  style: TextStyle(
-                    fontSize: 12,
-                    height: 1.4,
-                    color: isDark ? Colors.grey[400] : Colors.grey[600],
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-
-  Widget _buildSectionHeader(String title) {
+  Widget _buildSectionLabel(String title) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Padding(
-      padding: const EdgeInsets.only(left: 16, bottom: 6),
+      padding: const EdgeInsets.only(left: 4, bottom: 8),
       child: Text(
-        title.toUpperCase(),
+        title,
         style: TextStyle(
-          fontSize: 12.5,
-          fontWeight: FontWeight.w400,
-          color: Colors.grey[500],
-          letterSpacing: 0.3,
+          fontSize: 13,
+          fontWeight: FontWeight.w700,
+          color: isDark ? AppColors.darkTextSecondary : AppColors.textSecondary,
         ),
       ),
     );
