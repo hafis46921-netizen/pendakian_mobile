@@ -12,6 +12,7 @@ import '../../utils/app_log.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
+import '../notification/notification_center.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
@@ -97,6 +98,8 @@ class _LoginPageState extends State<LoginPage> {
           role: data['role']?.toString(),
         );
 
+        unawaited(NotificationCenter.instance.syncDeviceToken());
+
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/');
       }
@@ -126,7 +129,10 @@ class _LoginPageState extends State<LoginPage> {
     } catch (e) {
       AppLog.e('Google Sign-In gagal', e);
       if (!mounted) return;
-      AppSnackbar.error(context, "Google Sign-In Gagal: ${e.toString().replaceAll('Exception: ', '')}");
+      AppSnackbar.error(
+        context,
+        "Google Sign-In Gagal: ${e.toString().replaceAll('Exception: ', '')}",
+      );
     } finally {
       if (mounted) {
         setState(() {
@@ -141,7 +147,10 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     // Tampilkan pesan info sejenak ke user
-    AppSnackbar.info(context, "Akun Google Anda belum terdaftar. Silakan lengkapi registrasi.");
+    AppSnackbar.info(
+      context,
+      "Akun Google Anda belum terdaftar. Silakan lengkapi registrasi.",
+    );
 
     // Navigasi ke Halaman Register sambil melempar data Google
     Navigator.pushNamed(
@@ -191,6 +200,8 @@ class _LoginPageState extends State<LoginPage> {
             email: data['user']?['email']?.toString(),
             role: data['role']?.toString(),
           );
+
+          unawaited(NotificationCenter.instance.syncDeviceToken());
         } catch (e) {
           AppLog.e('Gagal menyimpan session', e);
         }
@@ -199,14 +210,23 @@ class _LoginPageState extends State<LoginPage> {
         Navigator.pushReplacementNamed(context, '/');
       } else if (response.statusCode == 429) {
         if (!mounted) return;
-        AppSnackbar.warning(context, "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.");
+        AppSnackbar.warning(
+          context,
+          "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.",
+        );
       } else {
         if (!mounted) return;
         try {
           final data = jsonDecode(response.body);
-          AppSnackbar.warning(context, data['message'] ?? "Login Gagal. Periksa kredensial Anda.");
+          AppSnackbar.warning(
+            context,
+            data['message'] ?? "Login Gagal. Periksa kredensial Anda.",
+          );
         } catch (_) {
-          AppSnackbar.error(context, "Server Error (Status: ${response.statusCode}). Hubungi backend developer.");
+          AppSnackbar.error(
+            context,
+            "Server Error (Status: ${response.statusCode}). Hubungi backend developer.",
+          );
         }
       }
     } on TimeoutException catch (_) {

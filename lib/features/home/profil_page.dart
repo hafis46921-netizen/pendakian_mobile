@@ -5,6 +5,7 @@ import '../../services/session_service.dart';
 import '../../services/ticket_cache.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/image_helper.dart';
+import '../notification/notification_center.dart';
 import '../profil/edit_profile_page.dart';
 import '../profil/kebijakan_privasi_page.dart';
 import '../profil/tema_page.dart';
@@ -415,6 +416,7 @@ class _ProfilePageState extends State<ProfilePage> {
           if (TrackingService.instance.isTracking) {
             await TrackingService.instance.stopTracking();
           }
+          await NotificationCenter.instance.unregisterDevice();
           await SessionService.clear();
           await TicketCache.cleanup();
           if (!mounted) return;

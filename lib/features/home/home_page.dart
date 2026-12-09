@@ -12,6 +12,7 @@ import '../../utils/equipment_category.dart';
 import '../../utils/image_helper.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/status_badge.dart';
+import '../notification/notification_bell.dart';
 import '../ticket/pencarian_basecamp_page.dart';
 import 'daftar_basecamp_page.dart';
 import 'daftar_gunung_page.dart';
@@ -282,7 +283,7 @@ class _HomePageState extends State<HomePage> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              _buildHeader(isDark, textPrimary, textSecondary, surface, border),
+              _buildHeader(isDark, textPrimary, textSecondary),
               const SizedBox(height: AppSpacing.lg),
               _buildStatusBanner(isDark, textPrimary, textSecondary),
               const SizedBox(height: AppSpacing.xxl),
@@ -307,13 +308,10 @@ class _HomePageState extends State<HomePage> {
     );
   }
 
-  Widget _buildHeader(
-    bool isDark,
-    Color textPrimary,
-    Color textSecondary,
-    Color surface,
-    Color border,
-  ) {
+  Widget _buildHeader(bool isDark, Color textPrimary, Color textSecondary) {
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+
     return Padding(
       padding: const EdgeInsets.fromLTRB(
         AppSpacing.page,
@@ -369,16 +367,7 @@ class _HomePageState extends State<HomePage> {
                 ),
               ),
               const SizedBox(width: 12),
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: surface,
-                  borderRadius: AppRadius.mdRadius,
-                  border: Border.all(color: border),
-                ),
-                child: Icon(LucideIcons.bell, size: 20, color: textPrimary),
-              ),
+              const NotificationBell(),
             ],
           ),
           const SizedBox(height: 8),
@@ -718,10 +707,7 @@ class _HomePageState extends State<HomePage> {
                       padding: const EdgeInsets.symmetric(vertical: 10),
                       child: Text(
                         'Belum ada data jalur dari server.',
-                        style: TextStyle(
-                          fontSize: 12,
-                          color: textSecondary,
-                        ),
+                        style: TextStyle(fontSize: 12, color: textSecondary),
                       ),
                     )
                   else
@@ -781,12 +767,7 @@ class _HomePageState extends State<HomePage> {
         tone = BadgeTone.success;
       }
 
-      items.add({
-        'name': name,
-        'tone': tone,
-        'label': label,
-        'detail': detail,
-      });
+      items.add({'name': name, 'tone': tone, 'label': label, 'detail': detail});
     }
     return items;
   }

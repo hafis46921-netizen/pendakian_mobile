@@ -67,6 +67,8 @@ dependencies:
   # archive <4.1 (kombinasi itu gagal compile). Jangan naikkan tanpa upgrade pdf.
   image: 4.5.4
   flutter_secure_storage: ^10.3.4
+  firebase_messaging: ^16.7.1
+  flutter_local_notifications: ^20.1.0
 
 dev_dependencies:
   flutter_test:
