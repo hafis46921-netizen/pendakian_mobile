@@ -3,17 +3,22 @@ import 'dart:convert';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 import 'package:open_file/open_file.dart';
 import 'package:path_provider/path_provider.dart';
 import 'package:qr_flutter/qr_flutter.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api_config.dart';
+import '../../services/api_client.dart';
+import '../../services/secure_screen.dart';
+import '../../services/session_service.dart';
+import '../../services/ticket_cache.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
+import '../ticket/struk_tiket_page.dart';
 import '../tracking/tracking_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -39,10 +44,9 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> checkLoginStatus() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? token = prefs.getString('token');
+    final hasSession = await SessionService.hasSession();
 
-    if (token != null) {
+    if (hasSession) {
       setState(() {
         isLoggedIn = true;
       });
@@ -58,31 +62,16 @@ class _HistoryPageState extends State<HistoryPage> {
   Future<void> fetchHistory() async {
     setState(() => isLoading = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
       // 1. Ambil data untuk Tab Pemesanan
-      final resPemesanan = await http
-          .get(
-            Uri.parse("${ApiConfig.baseUrl}/user/bookings"),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 5));
-
-      // 2. Ambil data untuk Tab Pendaftaran
-      final resPendaftaran = await http.get(
-        Uri.parse("${ApiConfig.baseUrl}/user/admin-requests"),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Accept': 'application/json',
-        },
+      final resPemesanan = await ApiClient.get(
+        '/user/bookings',
+        timeout: const Duration(seconds: 5),
       );
 
-      print("STATUS ADMIN REQUEST = ${resPendaftaran.statusCode}");
-      print("BODY ADMIN REQUEST = ${resPendaftaran.body}");
+      // 2. Ambil data untuk Tab Pendaftaran
+      final resPendaftaran = await ApiClient.get('/user/admin-requests');
+
+      AppLog.d('Admin request status: ${resPendaftaran.statusCode}');
 
       if (resPemesanan.statusCode == 200) {
         final Map<String, dynamic> bodyPemesanan = json.decode(
@@ -92,8 +81,7 @@ class _HistoryPageState extends State<HistoryPage> {
 
         List rawPendaftaran = [];
         if (resPendaftaran.statusCode == 200) {
-          print("ADMIN REQUEST BODY:");
-          print(resPendaftaran.body);
+          AppLog.d('Admin request dimuat');
 
           final Map<String, dynamic> bodyPendaftaran = json.decode(
             resPendaftaran.body,
@@ -174,13 +162,13 @@ class _HistoryPageState extends State<HistoryPage> {
           _urutkanData();
           isLoading = false;
         });
-        print("TOTAL REQUEST: ${pendaftaranData.length}");
+        AppLog.d('Total pengajuan: ${pendaftaranData.length}');
       } else {
         setState(() => isLoading = false);
       }
     } catch (e) {
       setState(() => isLoading = false);
-      debugPrint("Error fetchHistory: $e");
+      AppLog.e('Gagal memuat riwayat', e);
     }
   }
 
@@ -298,6 +286,7 @@ class _HistoryPageState extends State<HistoryPage> {
         ? AppColors.darkTextSecondary
         : AppColors.textSecondary;
 
+    SecureScreen.enable();
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -525,6 +514,13 @@ class _HistoryPageState extends State<HistoryPage> {
                     const SizedBox(height: 10),
                   ],
                   PrimaryButton(
+                    label: 'Cetak struk',
+                    icon: Icons.print_rounded,
+                    variant: AppButtonVariant.outline,
+                    onPressed: () => _bukaStruk(booking),
+                  ),
+                  const SizedBox(height: 10),
+                  PrimaryButton(
                     label: 'Selesai & tutup',
                     onPressed: () => Navigator.pop(context),
                   ),
@@ -534,7 +530,7 @@ class _HistoryPageState extends State<HistoryPage> {
           ),
         );
       },
-    );
+    ).whenComplete(() => SecureScreen.disable());
   }
 
   Widget _equipmentSection(List<Map<String, dynamic>> rented, bool isDark) {
@@ -745,37 +741,21 @@ class _HistoryPageState extends State<HistoryPage> {
     setState(() => isLoading = true);
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
-      final response = await http.patch(
-        Uri.parse("${ApiConfig.baseUrl}/user/bookings/$bookingId/cancel"),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Accept': 'application/json',
-        },
+      final response = await ApiClient.patch(
+        '/user/bookings/$bookingId/cancel',
       );
 
       if (response.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Booking sukses dibatalkan!")),
-        );
+        AppSnackbar.success(context, "Booking sukses dibatalkan!");
         fetchHistory();
       } else {
         final errorResponse = jsonDecode(response.body);
         setState(() => isLoading = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              errorResponse['message'] ?? "Gagal membatalkan booking",
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackbar.error(context, errorResponse['message'] ?? "Gagal membatalkan booking");
       }
     } catch (e) {
       setState(() => isLoading = false);
-      debugPrint("Error cancelBooking: $e");
+      AppLog.e('Gagal membatalkan booking', e);
     }
   }
 
@@ -808,34 +788,21 @@ class _HistoryPageState extends State<HistoryPage> {
     if (!konfirmasi) return;
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
-      final response = await http.delete(
-        Uri.parse("${ApiConfig.baseUrl}/user/admin-requests/$requestId"),
-        headers: {
-          'Authorization': 'Bearer $token',
-          'Accept': 'application/json',
-        },
+      final response = await ApiClient.delete(
+        '/user/admin-requests/$requestId',
       );
 
       if (response.statusCode == 200) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Pengajuan berhasil dibatalkan")),
-        );
+        AppSnackbar.success(context, "Pengajuan berhasil dibatalkan");
 
         fetchHistory();
       } else {
         final body = jsonDecode(response.body);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(body['message'] ?? "Gagal membatalkan pengajuan"),
-          ),
-        );
+        AppSnackbar.warning(context, body['message'] ?? "Gagal membatalkan pengajuan");
       }
     } catch (e) {
-      debugPrint("ERROR CANCEL REQUEST: $e");
+      AppLog.e('Gagal membatalkan pengajuan', e);
     }
   }
 
@@ -881,15 +848,11 @@ class _HistoryPageState extends State<HistoryPage> {
     try {
       final opened = await launchUrl(uri, mode: LaunchMode.externalApplication);
       if (!opened && mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Tidak bisa membuka dokumen.")),
-        );
+        AppSnackbar.info(context, "Tidak bisa membuka dokumen.");
       }
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text("Gagal membuka dokumen: $e")));
+      AppSnackbar.error(context, "Gagal membuka dokumen: $e");
     }
   }
 
@@ -1260,18 +1223,28 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
+  // Buka halaman preview & cetak struk untuk tiket tertentu.
+  void _bukaStruk(Map<String, dynamic> booking) {
+    Navigator.push(
+      context,
+      MaterialPageRoute(builder: (_) => StrukTiketPage(booking: booking)),
+    );
+  }
+
   Future<void> downloadTicketPdf(int bookingId) async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
+      final token = await SessionService.token();
+      if (token == null || token.isEmpty) {
+        AppSnackbar.warning(context, 'Silakan login terlebih dahulu.');
+        return;
+      }
 
       // 1. Gunakan Temporary Directory agar PDF Viewer bisa membaca filenya
       final dir = await getTemporaryDirectory();
       final filePath = "${dir.path}/ticket_$bookingId.pdf";
+      await TicketCache.deleteTicket(bookingId);
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Sedang mengunduh tiket...")),
-      );
+      AppSnackbar.info(context, "Sedang mengunduh tiket...");
 
       await Dio().download(
         "${ApiConfig.baseUrl}/user/bookings/$bookingId/pdf",
@@ -1286,33 +1259,25 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
       );
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Tiket berhasil didownload, membuka file..."),
-        ),
-      );
+      AppSnackbar.success(context, "Tiket berhasil didownload, membuka file...");
 
       // 3. Eksekusi OpenFile dan tangkap responnya
       final result = await OpenFile.open(filePath);
 
       if (result.type != ResultType.done) {
-        debugPrint("Gagal membuka file: ${result.message}");
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Tidak ada aplikasi PDF Viewer di HP ini"),
-          ),
-        );
+        AppLog.w("Gagal membuka file: ${result.message}");
+        AppSnackbar.warning(context, "Tidak ada aplikasi PDF Viewer di HP ini");
       }
+    } on DioException catch (e) {
+      if (e.response?.statusCode == 401) {
+        SessionService.handleUnauthorized();
+        return;
+      }
+      AppLog.e('Download tiket gagal', e);
+      AppSnackbar.error(context, "Gagal download tiket. Pastikan tiket sudah diverifikasi!");
     } catch (e) {
-      debugPrint("DOWNLOAD ERROR: $e");
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
-          ),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppLog.e('Download tiket gagal', e);
+      AppSnackbar.error(context, "Gagal download tiket. Pastikan tiket sudah diverifikasi!");
     }
   }
 
@@ -1623,6 +1588,12 @@ class _HistoryPageState extends State<HistoryPage> {
                         label: 'Download tiket',
                         color: AppColors.success,
                         onTap: () => downloadTicketPdf(currentBooking['id']),
+                      ),
+                      _actionChip(
+                        icon: Icons.print_rounded,
+                        label: 'Cetak struk',
+                        color: AppColors.info,
+                        onTap: () => _bukaStruk(currentBooking),
                       ),
                       if (currentStatus.toLowerCase() == 'pending')
                         _actionChip(

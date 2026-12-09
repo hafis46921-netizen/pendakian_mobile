@@ -3,6 +3,7 @@ import 'package:flutter/material.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
+import '../../widgets/app_snackbar.dart';
 
 class UbahKataSandiPage extends StatefulWidget {
   const UbahKataSandiPage({super.key});
@@ -31,15 +32,11 @@ class _UbahKataSandiPageState extends State<UbahKataSandiPage> {
 
   void _handleSave() {
     if (_sandiBaruController.text != _konfirmasiSandiController.text) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Konfirmasi kata sandi tidak cocok!")),
-      );
+      AppSnackbar.info(context, "Konfirmasi kata sandi tidak cocok!");
       return;
     }
 
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text("Kata sandi berhasil diperbarui!")),
-    );
+    AppSnackbar.info(context, "Kata sandi berhasil diperbarui!");
     Navigator.pop(context);
   }
 

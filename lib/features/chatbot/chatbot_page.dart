@@ -1,7 +1,8 @@
 import 'package:flutter/material.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_snackbar.dart';
 import 'chatbot_service.dart';
 import 'models/chatbot_message.dart';
 import 'widgets/chat_message_bubble.dart';
@@ -67,10 +68,9 @@ class _ChatbotPageState extends State<ChatbotPage> {
     final text = (preset ?? _controller.text).trim();
     if (text.isEmpty || _sending) return;
 
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
+    final hasSession = await SessionService.hasSession();
     if (!mounted) return;
-    if (token == null || token.isEmpty) {
+    if (!hasSession) {
       Navigator.pushNamed(context, '/login');
       return;
     }
@@ -148,9 +148,7 @@ class _ChatbotPageState extends State<ChatbotPage> {
       setState(() => _messages.clear());
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text(e.toString().replaceFirst('Exception: ', ''))),
-      );
+      AppSnackbar.info(context, e.toString().replaceFirst('Exception: ', ''));
     }
   }
 

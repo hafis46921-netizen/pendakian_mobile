@@ -2,11 +2,12 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../services/app_check_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 
@@ -38,75 +39,38 @@ class _ForgotPasswordPageState extends State<ForgotPasswordPage> {
     });
 
     try {
-      print(
-        "Mengirim request reset password ke: ${ApiConfig.baseUrl}/password/forgot",
-      );
+      AppLog.d('Mengirim request reset password');
 
       final appCheckHeaders = await AppCheckService.headers();
-      final response = await http
-          .post(
-            Uri.parse("${ApiConfig.baseUrl}/password/forgot"),
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              ...appCheckHeaders,
-            },
-            body: jsonEncode({"email": emailController.text.trim()}),
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await ApiClient.post(
+        '/password/forgot',
+        headers: {'Content-Type': 'application/json', ...appCheckHeaders},
+        body: jsonEncode({"email": emailController.text.trim()}),
+        timeout: const Duration(seconds: 10),
+        auth: false,
+      );
 
       if (!mounted) return;
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              data['message'] ??
-                  "Link reset password telah dikirim ke email Anda.",
-            ),
-            backgroundColor: AppColors.success,
-          ),
-        );
+        AppSnackbar.success(context, data['message'] ??
+                  "Link reset password telah dikirim ke email Anda.");
 
         Navigator.pop(context);
       } else if (response.statusCode == 429) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.",
-            ),
-            backgroundColor: AppColors.warning,
-          ),
-        );
+        AppSnackbar.warning(context, "Terlalu banyak percobaan. Coba lagi beberapa menit lagi.");
       } else {
         final data = jsonDecode(response.body);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              data['message'] ?? "Email tidak terdaftar di sistem kami.",
-            ),
-            backgroundColor: AppColors.warning,
-          ),
-        );
+        AppSnackbar.warning(context, data['message'] ?? "Email tidak terdaftar di sistem kami.");
       }
     } on TimeoutException catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Koneksi gagal. Waktu tunggu habis (Timeout)"),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppSnackbar.error(context, "Koneksi gagal. Waktu tunggu habis (Timeout)");
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Tidak dapat terhubung ke server backend"),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppSnackbar.error(context, "Tidak dapat terhubung ke server backend");
     } finally {
       if (mounted) {
         setState(() {

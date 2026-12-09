@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/image_helper.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/section_header.dart';
 import '../auth/login_page.dart';
@@ -38,9 +39,8 @@ class _RegistrasiTiketPageState extends State<RegistrasiTiketPage> {
   }
 
   Future<void> _cekStatusLogin() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? token = prefs.getString('token');
-    if (token != null && token.isNotEmpty) {
+    final hasSession = await SessionService.hasSession();
+    if (hasSession) {
       setState(() {
         _isLoggedIn = true;
       });
@@ -121,9 +121,7 @@ class _RegistrasiTiketPageState extends State<RegistrasiTiketPage> {
 
   Future<void> _pickTanggalKeluar() async {
     if (_tanggalMasuk == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Pilih tanggal masuk terlebih dahulu!')),
-      );
+      AppSnackbar.info(context, 'Pilih tanggal masuk terlebih dahulu!');
       return;
     }
     final picked = await showDatePicker(
@@ -142,24 +140,12 @@ class _RegistrasiTiketPageState extends State<RegistrasiTiketPage> {
     if (!_formKey.currentState!.validate()) return;
 
     if (_tanggalMasuk == null || _tanggalKeluar == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Silakan tentukan rincian tanggal simaksi dahulu!'),
-        ),
-      );
+      AppSnackbar.info(context, 'Silakan tentukan rincian tanggal simaksi dahulu!');
       return;
     }
 
     if (!_isLoggedIn) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'Kamu harus login terlebih dahulu untuk booking tiket!',
-          ),
-          backgroundColor: Colors.redAccent,
-          duration: Duration(seconds: 2),
-        ),
-      );
+      AppSnackbar.error(context, 'Kamu harus login terlebih dahulu untuk booking tiket!');
 
       await Navigator.push(
         context,

@@ -5,10 +5,13 @@ import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 
+import 'core/app_keys.dart';
 import 'core/routes.dart';
 import 'features/profil/theme_notifier.dart';
 import 'features/tracking/tracking_service.dart';
 import 'firebase_options.dart';
+import 'services/session_service.dart';
+import 'services/ticket_cache.dart';
 import 'theme/app_theme.dart';
 
 final ThemeNotifier themeNotifier =
@@ -41,6 +44,8 @@ void main() async {
     debugPrint('$st');
   }
 
+  await SessionService.init();
+  unawaited(TicketCache.cleanup());
   await TrackingService.instance.initialize();
   runApp(const MyApp());
 
@@ -60,6 +65,8 @@ class MyApp extends StatelessWidget {
         return MaterialApp(
           debugShowCheckedModeBanner: false,
           title: 'SummitGo',
+          navigatorKey: appNavigatorKey,
+          scaffoldMessengerKey: appScaffoldMessengerKey,
 
           theme: AppTheme.light,
           darkTheme: AppTheme.dark,

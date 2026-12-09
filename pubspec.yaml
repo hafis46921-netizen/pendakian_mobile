@@ -60,6 +60,14 @@ dependencies:
   firebase_app_check: ^0.4.9
   lucide_icons: ^0.257.0
 
+  # Cetak struk e-ticket (thermal 58mm / 80mm)
+  pdf: ^3.12.0
+  printing: ^5.14.2
+  # Dipin: image >=4.11 butuh archive >=4.1, sedangkan pdf 3.12 membatasi
+  # archive <4.1 (kombinasi itu gagal compile). Jangan naikkan tanpa upgrade pdf.
+  image: 4.5.4
+  flutter_secure_storage: ^10.3.4
+
 dev_dependencies:
   flutter_test:
     sdk: flutter

@@ -1,10 +1,10 @@
 import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../api_config.dart';
+import 'api_client.dart';
+import 'session_service.dart';
 
 /// Service untuk fitur rekomendasi gunung (endpoint backend Laravel).
 ///
@@ -13,8 +13,7 @@ import '../api_config.dart';
 /// - POST /user/recommendations/events
 class RecommendationService {
   static Future<String?> _getToken() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
+    final token = await SessionService.token();
     if (token == null || token.isEmpty) return null;
     return token;
   }
@@ -39,20 +38,13 @@ class RecommendationService {
         '${ApiConfig.baseUrl}/user/recommendations',
       ).replace(queryParameters: params.isEmpty ? null : params);
 
-      final response = await http
-          .get(
-            uri,
-            headers: {
-              'Accept': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-          )
-          .timeout(const Duration(seconds: 20));
+      final response = await ApiClient.get(
+        uri.toString(),
+        timeout: const Duration(seconds: 20),
+      );
 
       if (response.statusCode != 200) {
-        debugPrint(
-          'Rekomendasi gagal (${response.statusCode}): ${response.body}',
-        );
+        debugPrint('Rekomendasi gagal (${response.statusCode})');
         return [];
       }
 
@@ -84,22 +76,17 @@ class RecommendationService {
     if (token == null) return;
 
     try {
-      await http
-          .post(
-            Uri.parse('${ApiConfig.baseUrl}/user/recommendations/events'),
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              'Authorization': 'Bearer $token',
-            },
-            body: jsonEncode({
-              'event_type': eventType,
-              if (targetType != null) 'target_type': targetType,
-              if (targetId != null) 'target_id': targetId,
-              if (metadata != null) 'metadata': metadata,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
+      await ApiClient.post(
+        '/user/recommendations/events',
+        headers: {'Content-Type': 'application/json'},
+        body: jsonEncode({
+          'event_type': eventType,
+          if (targetType != null) 'target_type': targetType,
+          if (targetId != null) 'target_id': targetId,
+          if (metadata != null) 'metadata': metadata,
+        }),
+        timeout: const Duration(seconds: 10),
+      );
     } catch (e) {
       debugPrint('Gagal mencatat event rekomendasi: $e');
     }

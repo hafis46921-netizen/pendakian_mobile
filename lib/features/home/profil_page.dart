@@ -1,6 +1,8 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/session_service.dart';
+import '../../services/ticket_cache.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/image_helper.dart';
 import '../profil/edit_profile_page.dart';
@@ -8,6 +10,7 @@ import '../profil/kebijakan_privasi_page.dart';
 import '../profil/tema_page.dart';
 import '../profil/tentang_aplikasi_page.dart';
 import '../profil/ubah_kata_sandi_page.dart';
+import '../tracking/tracking_service.dart';
 
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key});
@@ -30,9 +33,11 @@ class _ProfilePageState extends State<ProfilePage> {
 
   Future<void> getUser() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? token = prefs.getString('token');
+    final hasSession = await SessionService.hasSession();
 
-    if (token != null) {
+    if (!mounted) return;
+
+    if (hasSession) {
       setState(() {
         isLoggedIn = true;
         name = prefs.getString('name') ?? "Pendaki";
@@ -407,8 +412,11 @@ class _ProfilePageState extends State<ProfilePage> {
       width: double.infinity,
       child: OutlinedButton.icon(
         onPressed: () async {
-          SharedPreferences prefs = await SharedPreferences.getInstance();
-          await prefs.clear();
+          if (TrackingService.instance.isTracking) {
+            await TrackingService.instance.stopTracking();
+          }
+          await SessionService.clear();
+          await TicketCache.cleanup();
           if (!mounted) return;
           Navigator.pushNamedAndRemoveUntil(
             context,

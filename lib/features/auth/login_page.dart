@@ -3,12 +3,13 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
-import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../services/app_check_service.dart';
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 
@@ -62,23 +63,19 @@ class _LoginPageState extends State<LoginPage> {
         throw Exception("Gagal mendapatkan ID Token dari Google.");
       }
 
-      print("Mengirim Google ID Token ke Backend Laravel...");
+      AppLog.d('Mengirim Google ID Token ke backend');
 
       // 3. Kirim ID Token ke endpoint backend Laravel
       final appCheckHeaders = await AppCheckService.headers();
-      final response = await http
-          .post(
-            Uri.parse("${ApiConfig.baseUrl}/google-login"),
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              ...appCheckHeaders,
-            },
-            body: jsonEncode({"id_token": idToken}),
-          )
-          .timeout(const Duration(seconds: 15));
+      final response = await ApiClient.post(
+        '/google-login',
+        headers: {'Content-Type': 'application/json', ...appCheckHeaders},
+        body: jsonEncode({"id_token": idToken}),
+        timeout: const Duration(seconds: 15),
+        auth: false,
+      );
 
-      print("======= STATUS CODE GOOGLE LOGIN: ${response.statusCode} =======");
+      AppLog.d('Google login status: ${response.statusCode}');
       final data = jsonDecode(response.body);
 
       // KONDISI A: Akun Terdaftar & Berhasil Login (200 / 201)
@@ -89,28 +86,24 @@ class _LoginPageState extends State<LoginPage> {
           return;
         }
 
-        SharedPreferences prefs = await SharedPreferences.getInstance();
-        String? token = data['token'] ?? data['access_token'];
-        if (token != null) {
-          await prefs.setString('token', token);
+        final token = data['token'] ?? data['access_token'];
+        if (token is String && token.isNotEmpty) {
+          await SessionService.saveToken(token);
         }
 
-        if (data['user'] != null) {
-          await prefs.setString('name', data['user']['name'].toString());
-          await prefs.setString('email', data['user']['email'].toString());
-        }
-
-        if (data['role'] != null) {
-          await prefs.setString('role', data['role'].toString());
-        }
+        await SessionService.saveProfile(
+          name: data['user']?['name']?.toString(),
+          email: data['user']?['email']?.toString(),
+          role: data['role']?.toString(),
+        );
 
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/');
       }
       // KONDISI B: Akun Belum Terdaftar (Contoh jika Backend melempar HTTP 404)
       else if (response.statusCode == 404) {
-        print(
-          "Akun Google belum terdaftar di sistem. Mengarahkan ke registrasi...",
+        AppLog.w(
+          'Akun Google belum terdaftar di sistem. Mengarahkan ke registrasi.',
         );
 
         // Ambil data profil Google yang didapat dari response backend (jika dikirim oleh backend)
@@ -131,16 +124,9 @@ class _LoginPageState extends State<LoginPage> {
         throw Exception(data['message'] ?? "Gagal autentikasi via backend.");
       }
     } catch (e) {
-      print("Error detail Google Sign-In: $e");
+      AppLog.e('Google Sign-In gagal', e);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            "Google Sign-In Gagal: ${e.toString().replaceAll('Exception: ', '')}",
-          ),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppSnackbar.error(context, "Google Sign-In Gagal: ${e.toString().replaceAll('Exception: ', '')}");
     } finally {
       if (mounted) {
         setState(() {
@@ -155,14 +141,7 @@ class _LoginPageState extends State<LoginPage> {
     if (!mounted) return;
 
     // Tampilkan pesan info sejenak ke user
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text(
-          "Akun Google Anda belum terdaftar. Silakan lengkapi registrasi.",
-        ),
-        backgroundColor: AppColors.info,
-      ),
-    );
+    AppSnackbar.info(context, "Akun Google Anda belum terdaftar. Silakan lengkapi registrasi.");
 
     // Navigasi ke Halaman Register sambil melempar data Google
     Navigator.pushNamed(
@@ -182,101 +161,60 @@ class _LoginPageState extends State<LoginPage> {
     });
 
     try {
-      print("Mengirim request login ke: ${ApiConfig.baseUrl}/login");
+      AppLog.d('Mengirim request login');
 
       final appCheckHeaders = await AppCheckService.headers();
-      final response = await http
-          .post(
-            Uri.parse("${ApiConfig.baseUrl}/login"),
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              ...appCheckHeaders,
-            },
-            body: jsonEncode({
-              "email": emailController.text.trim(),
-              "password": passwordController.text,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
-
-      print(
-        "======= STATUS CODE LOGIN FROM SERVER: ${response.statusCode} =======",
+      final response = await ApiClient.post(
+        '/login',
+        headers: {'Content-Type': 'application/json', ...appCheckHeaders},
+        body: jsonEncode({
+          "email": emailController.text.trim(),
+          "password": passwordController.text,
+        }),
+        timeout: const Duration(seconds: 10),
+        auth: false,
       );
+
+      AppLog.d('Login status: ${response.statusCode}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final data = jsonDecode(response.body);
 
         try {
-          SharedPreferences prefs = await SharedPreferences.getInstance();
-          String? token = data['token'] ?? data['access_token'];
-          if (token != null) {
-            await prefs.setString('token', token);
+          final token = data['token'] ?? data['access_token'];
+          if (token is String && token.isNotEmpty) {
+            await SessionService.saveToken(token);
           }
 
-          if (data['user'] != null) {
-            await prefs.setString('name', data['user']['name'].toString());
-            await prefs.setString('email', data['user']['email'].toString());
-          }
-
-          if (data['role'] != null) {
-            await prefs.setString('role', data['role'].toString());
-          }
+          await SessionService.saveProfile(
+            name: data['user']?['name']?.toString(),
+            email: data['user']?['email']?.toString(),
+            role: data['role']?.toString(),
+          );
         } catch (e) {
-          debugPrint("Gagal menyimpan session: $e");
+          AppLog.e('Gagal menyimpan session', e);
         }
 
         if (!mounted) return;
         Navigator.pushReplacementNamed(context, '/');
       } else if (response.statusCode == 429) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.",
-            ),
-            backgroundColor: AppColors.warning,
-          ),
-        );
+        AppSnackbar.warning(context, "Terlalu banyak percobaan login. Coba lagi beberapa menit lagi.");
       } else {
         if (!mounted) return;
         try {
           final data = jsonDecode(response.body);
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                data['message'] ?? "Login Gagal. Periksa kredensial Anda.",
-              ),
-              backgroundColor: AppColors.warning,
-            ),
-          );
+          AppSnackbar.warning(context, data['message'] ?? "Login Gagal. Periksa kredensial Anda.");
         } catch (_) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(
-                "Server Error (Status: ${response.statusCode}). Hubungi backend developer.",
-              ),
-              backgroundColor: AppColors.danger,
-            ),
-          );
+          AppSnackbar.error(context, "Server Error (Status: ${response.statusCode}). Hubungi backend developer.");
         }
       }
     } on TimeoutException catch (_) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Koneksi gagal. Waktu tunggu habis (Timeout)"),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppSnackbar.error(context, "Koneksi gagal. Waktu tunggu habis (Timeout)");
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Tidak dapat terhubung ke server backend"),
-          backgroundColor: AppColors.danger,
-        ),
-      );
+      AppSnackbar.error(context, "Tidak dapat terhubung ke server backend");
     } finally {
       if (mounted) {
         setState(() {

@@ -4,11 +4,13 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
 import '../../utils/image_helper.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
 
@@ -47,8 +49,9 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
   Future<void> _fetchPeralatan() async {
     try {
       final basecampId = widget.dataTiket['basecamp_id'];
-      final response = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/basecamps/$basecampId/peralatan'),
+      final response = await ApiClient.get(
+        '/basecamps/$basecampId/peralatan',
+        auth: false,
       );
 
       if (response.statusCode == 200) {
@@ -84,7 +87,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
         setState(() => _isLoadingData = false);
       }
     } catch (e) {
-      print("Error fetching peralatan: $e");
+      AppLog.e('Gagal memuat peralatan', e);
       setState(() => _isLoadingData = false);
     }
   }
@@ -127,18 +130,10 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
     setState(() => _isSubmitting = true);
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
       final request = http.MultipartRequest(
         'POST',
         Uri.parse("${ApiConfig.baseUrl}/user/bookings"),
       );
-
-      request.headers.addAll({
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      });
 
       final tanggalRaw =
           widget.dataTiket['tanggal_naik']?.toString() ??
@@ -187,20 +182,12 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
         }
       }
 
-      final streamedResponse = await request.send();
-      final response = await http.Response.fromStream(streamedResponse);
+      final response = await ApiClient.sendMultipart(request);
 
       if (response.statusCode != 201) {
         if (!mounted) return;
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _apiErrorMessage(response, fallback: 'Gagal membuat booking'),
-            ),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackbar.error(context, _apiErrorMessage(response, fallback: 'Gagal membuat booking'));
         return;
       }
 
@@ -210,12 +197,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
       if (bookingId == null) {
         if (!mounted) return;
         setState(() => _isSubmitting = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Booking dibuat, tetapi ID booking tidak ditemukan.'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackbar.error(context, 'Booking dibuat, tetapi ID booking tidak ditemukan.');
         return;
       }
 
@@ -229,13 +211,9 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           )
           .toList();
 
-      final payResponse = await http.post(
-        Uri.parse("${ApiConfig.baseUrl}/user/bookings/$bookingId/pay"),
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
+      final payResponse = await ApiClient.post(
+        "/user/bookings/$bookingId/pay",
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'items': items}),
       );
 
@@ -261,14 +239,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           bookingData['status'] =
               bookingData['status']?.toString() ?? 'pending';
           if (!mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(
-              content: Text(
-                'Booking berhasil, tetapi token pembayaran belum tersedia. Silakan buat pembayaran dari halaman ini.',
-              ),
-              backgroundColor: Colors.orange,
-            ),
-          );
+          AppSnackbar.warning(context, 'Booking berhasil, tetapi token pembayaran belum tersedia. Silakan buat pembayaran dari halaman ini.');
           Navigator.pushReplacementNamed(
             context,
             '/invoice_pembayaran',
@@ -277,9 +248,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           return;
         }
 
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Booking berhasil, lanjutkan pembayaran.')),
-        );
+        AppSnackbar.info(context, 'Booking berhasil, lanjutkan pembayaran.');
         Navigator.pushReplacementNamed(
           context,
           '/invoice_pembayaran',
@@ -291,9 +260,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           fallback:
               'Booking dibuat, tetapi gagal membuat pembayaran. Coba lagi dari halaman ini.',
         );
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text(errMsg), backgroundColor: Colors.red),
-        );
+        AppSnackbar.error(context, errMsg);
 
         final fallbackBooking = booking is Map
             ? Map<String, dynamic>.from(booking)
@@ -310,13 +277,8 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
     } catch (e) {
       if (!mounted) return;
       setState(() => _isSubmitting = false);
-      debugPrint('Checkout Error: $e');
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('Terjadi kesalahan jaringan'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppLog.e('Checkout gagal', e);
+      AppSnackbar.error(context, 'Terjadi kesalahan jaringan');
     }
   }
 
@@ -384,9 +346,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
       if (currentQty < stock) {
         _cart[id] = currentQty + 1;
       } else {
-        ScaffoldMessenger.of(
-          context,
-        ).showSnackBar(const SnackBar(content: Text("Stok maksimum tercapai")));
+        AppSnackbar.warning(context, "Stok maksimum tercapai");
       }
     });
   }

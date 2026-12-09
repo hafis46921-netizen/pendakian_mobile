@@ -6,6 +6,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/catalog_service.dart';
 import '../../services/recommendation_service.dart';
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/equipment_category.dart';
 import '../../utils/image_helper.dart';
@@ -96,11 +97,11 @@ class _HomePageState extends State<HomePage> {
 
   Future<void> getUser() async {
     SharedPreferences prefs = await SharedPreferences.getInstance();
-    String? token = prefs.getString('token');
+    final token = await SessionService.token();
 
     if (!mounted) return;
 
-    if (token != null) {
+    if (token != null && token.isNotEmpty) {
       setState(() {
         isLoggedIn = true;
         name = prefs.getString('name') ?? "Pendaki";

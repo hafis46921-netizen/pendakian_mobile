@@ -2,10 +2,10 @@ import 'dart:convert';
 
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
 import '../../services/recommendation_service.dart';
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/image_helper.dart';
 import '../ticket/pencarian_basecamp_page.dart';
@@ -38,9 +38,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
   }
 
   Future<void> _initPage() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
-    final loggedIn = token != null && token.isNotEmpty;
+    final loggedIn = await SessionService.hasSession();
 
     if (mounted) {
       setState(() => _isLoggedIn = loggedIn);

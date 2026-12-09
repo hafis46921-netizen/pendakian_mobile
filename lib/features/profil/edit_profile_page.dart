@@ -9,7 +9,10 @@ import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 
@@ -74,17 +77,11 @@ class _EditProfilePageState extends State<EditProfilePage> {
 
     try {
       SharedPreferences prefs = await SharedPreferences.getInstance();
-      String? token = prefs.getString('token');
 
       var request = http.MultipartRequest(
         'POST',
         Uri.parse('${ApiConfig.baseUrl}/user/profile'),
       );
-
-      request.headers.addAll({
-        'Authorization': 'Bearer $token',
-        'Accept': 'application/json',
-      });
 
       request.fields['_method'] = 'PUT';
 
@@ -100,8 +97,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
         );
       }
 
-      var streamedResponse = await request.send();
-      var response = await http.Response.fromStream(streamedResponse);
+      var response = await ApiClient.sendMultipart(request);
 
       if (response.statusCode == 200) {
         var responseData = json.decode(response.body);
@@ -117,22 +113,17 @@ class _EditProfilePageState extends State<EditProfilePage> {
         }
 
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Profil berhasil diperbarui!')),
-        );
+        AppSnackbar.info(context, 'Profil berhasil diperbarui!');
 
         _isDataChanged = true;
         Navigator.pop(context, true);
       } else {
-        print("STATUS : ${response.statusCode}");
-        print("BODY : ${response.body}");
+        AppLog.w('Gagal memperbarui profil (${response.statusCode})');
 
         throw Exception('Gagal memperbarui profil di server');
       }
     } catch (e) {
-      ScaffoldMessenger.of(
-        context,
-      ).showSnackBar(SnackBar(content: Text('Terjadi kesalahan: $e')));
+      AppSnackbar.error(context, 'Terjadi kesalahan: $e');
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);

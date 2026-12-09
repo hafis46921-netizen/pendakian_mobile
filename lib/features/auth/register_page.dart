@@ -2,11 +2,11 @@ import 'dart:async';
 import 'dart:convert';
 
 import 'package:flutter/material.dart';
-import 'package:http/http.dart' as http;
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../services/app_check_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 
@@ -160,28 +160,23 @@ class _RegisterPageState extends State<RegisterPage> {
     });
 
     try {
-      print("Mengirim request registrasi ke: ${ApiConfig.baseUrl}/register");
+      AppLog.d('Mengirim request registrasi');
 
       final appCheckHeaders = await AppCheckService.headers();
-      final response = await http
-          .post(
-            Uri.parse("${ApiConfig.baseUrl}/register"),
-            headers: {
-              'Accept': 'application/json',
-              'Content-Type': 'application/json',
-              ...appCheckHeaders,
-            },
-            body: jsonEncode({
-              "name": nama,
-              "email": email,
-              "password": password,
-              "password_confirmation": confirmPassword,
-            }),
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await ApiClient.post(
+        '/register',
+        headers: {'Content-Type': 'application/json', ...appCheckHeaders},
+        body: jsonEncode({
+          "name": nama,
+          "email": email,
+          "password": password,
+          "password_confirmation": confirmPassword,
+        }),
+        timeout: const Duration(seconds: 10),
+        auth: false,
+      );
 
-      print("======= STATUS CODE REGISTER: ${response.statusCode} =======");
-      print("======= RESPONSE BODY: ${response.body} =======");
+      AppLog.d('Register status: ${response.statusCode}');
 
       final data = jsonDecode(response.body);
 
@@ -221,7 +216,7 @@ class _RegisterPageState extends State<RegisterPage> {
       );
     } catch (e) {
       if (!mounted) return;
-      print("Error detail pada handleRegister: $e");
+      AppLog.e('Registrasi gagal', e);
       _showResultDialog(
         "Masalah Koneksi",
         "Tidak dapat terhubung ke server. Pastikan IP backend benar.",

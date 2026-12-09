@@ -7,11 +7,13 @@ import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:image_picker/image_picker.dart';
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
 import '../../utils/image_helper.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 
 class IsiDataDiriPage extends StatefulWidget {
@@ -40,15 +42,10 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
     super.initState();
     _jumlahPendaki = widget.dataTiket['jumlah_pendaki'] ?? 1;
 
-    print("=== DEBUG DATA TIKET DI HALAMAN DATA DIRI ===");
-    print(
-      "Basecamp ID dari halaman sebelumnya: ${widget.dataTiket['basecamp_id']}",
+    AppLog.d(
+      'Data tiket: basecamp=${widget.dataTiket['basecamp_id']} '
+      'gunung=${widget.dataTiket['gunung']}',
     );
-    print("Gunung: ${widget.dataTiket['gunung']}");
-    print(
-      "Jalur/Basecamp: ${widget.dataTiket['basecamp_nama'] ?? widget.dataTiket['jalur']}",
-    );
-    print("============================================");
 
     for (int i = 0; i < _jumlahPendaki; i++) {
       _namaControllers.add(TextEditingController());
@@ -97,16 +94,13 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
       }
       return tanggal;
     } catch (e) {
-      print("Error format tanggal: $e");
+      AppLog.w('Format tanggal tidak valid: $e');
       return tanggal;
     }
   }
 
   Future<Map<String, dynamic>?> storeBooking() async {
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
       String tanggalMasukMentah = widget.dataTiket['tanggal_masuk'] ?? '';
 
       String tanggalNaikFormatted = _formatTanggalKeDatabase(
@@ -135,18 +129,12 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
         basecampId = int.tryParse(basecampIdRaw) ?? 1;
       }
 
-      print("=== KIRIM BOOKING ===");
-      print("Basecamp ID : $basecampId");
+      AppLog.d('Mengirim booking basecamp $basecampId');
 
       final request = http.MultipartRequest(
         'POST',
         Uri.parse("${ApiConfig.baseUrl}/user/bookings"),
       );
-
-      request.headers.addAll({
-        'Accept': 'application/json',
-        'Authorization': 'Bearer $token',
-      });
 
       request.fields['basecamp_id'] = basecampId.toString();
       request.fields['tanggal_naik'] = tanggalNaikFormatted;
@@ -179,12 +167,9 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
         }
       }
 
-      final streamedResponse = await request.send();
+      final response = await ApiClient.sendMultipart(request);
 
-      final response = await http.Response.fromStream(streamedResponse);
-
-      print("STATUS : ${response.statusCode}");
-      print("BODY : ${response.body}");
+      AppLog.d('Booking status: ${response.statusCode}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
         final responseData = jsonDecode(response.body);
@@ -194,7 +179,7 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
 
       return null;
     } catch (e) {
-      print("STORE BOOKING ERROR : $e");
+      AppLog.e('Gagal store booking', e);
       return null;
     }
   }
@@ -518,13 +503,7 @@ class _IsiDataDiriPageState extends State<IsiDataDiriPage> {
                         );
 
                         if (!semuaFotoAda) {
-                          ScaffoldMessenger.of(context).showSnackBar(
-                            const SnackBar(
-                              content: Text(
-                                'Semua pendaki wajib upload foto identitas',
-                              ),
-                            ),
-                          );
+                          AppSnackbar.info(context, 'Semua pendaki wajib upload foto identitas');
                           return;
                         }
 

@@ -1,29 +1,13 @@
 import 'dart:convert';
 
 import 'package:http/http.dart' as http;
-import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import 'models/chatbot_message.dart';
 
 class ChatbotService {
-  static const String _baseUrl = ApiConfig.baseUrl;
-
-  Future<Map<String, String>> _headers() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
-    return {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
-  }
-
   Future<List<ChatbotMessage>> fetchMessages() async {
-    final response = await http.get(
-      Uri.parse('$_baseUrl/user/chatbot/messages'),
-      headers: await _headers(),
-    );
+    final response = await ApiClient.get('/user/chatbot/messages');
 
     if (response.statusCode == 200) {
       final body = json.decode(response.body) as Map<String, dynamic>;
@@ -41,9 +25,9 @@ class ChatbotService {
   }
 
   Future<ChatbotMessage> sendMessage(String message) async {
-    final response = await http.post(
-      Uri.parse('$_baseUrl/user/chatbot/messages'),
-      headers: await _headers(),
+    final response = await ApiClient.post(
+      '/user/chatbot/messages',
+      headers: {'Content-Type': 'application/json'},
       body: json.encode({'message': message}),
     );
 
@@ -63,10 +47,7 @@ class ChatbotService {
   }
 
   Future<void> clearMessages() async {
-    final response = await http.delete(
-      Uri.parse('$_baseUrl/user/chatbot/messages'),
-      headers: await _headers(),
-    );
+    final response = await ApiClient.delete('/user/chatbot/messages');
 
     if (response.statusCode != 200) {
       throw Exception(_errorMessage(response, 'Gagal menghapus riwayat chat.'));

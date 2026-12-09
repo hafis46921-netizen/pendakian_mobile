@@ -6,7 +6,11 @@ import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
+import '../../services/api_client.dart';
+import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
+import '../../utils/app_log.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 import '../../widgets/status_badge.dart';
@@ -64,26 +68,21 @@ class _PendaftaranAdminGunungPageState
     setState(() => _isLoadingStatus = true);
 
     try {
+      final token = await SessionService.token();
       final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
       final role = (prefs.getString('role') ?? '').toLowerCase();
 
-      if (token.isEmpty) {
+      if (token == null || token.isEmpty) {
         setState(() {
           _isLoadingStatus = false;
         });
         return;
       }
 
-      final response = await http
-          .get(
-            Uri.parse("${ApiConfig.baseUrl}/user/admin-requests"),
-            headers: {
-              'Authorization': 'Bearer $token',
-              'Accept': 'application/json',
-            },
-          )
-          .timeout(const Duration(seconds: 10));
+      final response = await ApiClient.get(
+        '/user/admin-requests',
+        timeout: const Duration(seconds: 10),
+      );
 
       Map<String, dynamic>? latest;
       if (response.statusCode == 200) {
@@ -102,7 +101,7 @@ class _PendaftaranAdminGunungPageState
         _isLoadingStatus = false;
       });
     } catch (e) {
-      debugPrint("Gagal memuat status pengajuan: $e");
+      AppLog.e('Gagal memuat status pengajuan', e);
       if (!mounted) return;
       setState(() => _isLoadingStatus = false);
     }
@@ -138,12 +137,7 @@ class _PendaftaranAdminGunungPageState
     });
 
     if (rejected.isNotEmpty && mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("File tidak ditambahkan: ${rejected.join(', ')}"),
-          backgroundColor: Colors.orange,
-        ),
-      );
+      AppSnackbar.warning(context, "File tidak ditambahkan: ${rejected.join(', ')}");
     }
   }
 
@@ -209,22 +203,14 @@ class _PendaftaranAdminGunungPageState
     if (!_formKey.currentState!.validate()) return;
 
     if (selectedFiles.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text("Upload minimal 1 dokumen pendukung.")),
-      );
+      AppSnackbar.info(context, "Upload minimal 1 dokumen pendukung.");
       return;
     }
 
     if (_isFormLocked) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _isPending
+      AppSnackbar.info(context, _isPending
                 ? "Pengajuan kamu masih menunggu verifikasi."
-                : "Kamu sudah menjadi Admin Gunung.",
-          ),
-        ),
-      );
+                : "Kamu sudah menjadi Admin Gunung.");
       return;
     }
 
@@ -241,14 +227,11 @@ class _PendaftaranAdminGunungPageState
     setState(() => _isSubmitting = true);
 
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
+      final hasSession = await SessionService.hasSession();
 
-      if (token.isEmpty) {
+      if (!hasSession) {
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text("Silakan login terlebih dahulu.")),
-        );
+        AppSnackbar.warning(context, "Silakan login terlebih dahulu.");
         return;
       }
 
@@ -256,9 +239,6 @@ class _PendaftaranAdminGunungPageState
         "POST",
         Uri.parse("${ApiConfig.baseUrl}/user/requests"),
       );
-
-      request.headers['Accept'] = 'application/json';
-      request.headers['Authorization'] = "Bearer $token";
 
       request.fields['request_type'] = 'admin_gunung';
       request.fields['nama_gunung'] = _namaGunungController.text.trim();
@@ -272,14 +252,12 @@ class _PendaftaranAdminGunungPageState
         );
       }
 
-      final response = await request.send();
-      final resBody = await http.Response.fromStream(response);
+      final resBody = await ApiClient.sendMultipart(request);
       final data = _decodeBody(resBody.body);
 
-      debugPrint("STATUS: ${response.statusCode}");
-      debugPrint("BODY: ${resBody.body}");
+      AppLog.d('Ajukan admin status: ${resBody.statusCode}');
 
-      if (response.statusCode == 200 || response.statusCode == 201) {
+      if (resBody.statusCode == 200 || resBody.statusCode == 201) {
         if (!mounted) return;
         setState(() {
           _isSuccess = true;
@@ -294,47 +272,26 @@ class _PendaftaranAdminGunungPageState
 
       if (!mounted) return;
 
-      if (response.statusCode == 401) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text("Sesi login berakhir. Silakan login ulang."),
-            backgroundColor: Colors.red,
-          ),
-        );
+      if (resBody.statusCode == 401) {
+        AppSnackbar.error(context, "Sesi login berakhir. Silakan login ulang.");
         return;
       }
 
-      if (response.statusCode == 400) {
+      if (resBody.statusCode == 400) {
         // Kemungkinan besar masih ada pengajuan pending.
         await _fetchStatus();
         if (!mounted) return;
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(
-              _extractError(
+        AppSnackbar.warning(context, _extractError(
                 data,
                 "Pengajuan kamu masih menunggu verifikasi Super Admin.",
-              ),
-            ),
-            backgroundColor: Colors.orange,
-          ),
-        );
+              ));
         return;
       }
 
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text(
-            _extractError(data, "Gagal mengirim pengajuan. Silakan coba lagi."),
-          ),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackbar.error(context, _extractError(data, "Gagal mengirim pengajuan. Silakan coba lagi."));
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text("Error: $e"), backgroundColor: Colors.red),
-      );
+      AppSnackbar.error(context, "Error: $e");
     } finally {
       if (mounted) setState(() => _isSubmitting = false);
     }

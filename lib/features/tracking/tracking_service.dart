@@ -8,7 +8,7 @@ import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import 'tracking_models.dart';
 import 'tracking_queue.dart';
 
@@ -685,12 +685,9 @@ class TrackingService extends ChangeNotifier {
   }
 
   Future<Map<String, dynamic>> _get(String path) async {
-    final headers = await _headers();
-    final url = Uri.parse('${ApiConfig.baseUrl}$path');
-
     http.Response response;
     try {
-      response = await http.get(url, headers: headers);
+      response = await ApiClient.get(path);
     } catch (e) {
       throw TrackingException(
         'Tidak dapat terhubung ke server. Periksa koneksi internet.',
@@ -704,12 +701,13 @@ class TrackingService extends ChangeNotifier {
     String path,
     Map<String, dynamic> body,
   ) async {
-    final headers = await _headers();
-    final url = Uri.parse('${ApiConfig.baseUrl}$path');
-
     http.Response response;
     try {
-      response = await http.post(url, headers: headers, body: jsonEncode(body));
+      response = await ApiClient.post(
+        path,
+        headers: const {'Content-Type': 'application/json'},
+        body: jsonEncode(body),
+      );
     } catch (e) {
       throw TrackingException(
         'Tidak dapat terhubung ke server. Titik akan dikirim ulang.',
@@ -738,16 +736,6 @@ class TrackingService extends ChangeNotifier {
         'Permintaan gagal (HTTP ${response.statusCode}).';
 
     throw TrackingException(message);
-  }
-
-  Future<Map<String, String>> _headers() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
-    return {
-      'Accept': 'application/json',
-      'Content-Type': 'application/json',
-      if (token != null && token.isNotEmpty) 'Authorization': 'Bearer $token',
-    };
   }
 
   double _distanceMeters(

@@ -1,8 +1,8 @@
 import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/session_service.dart';
 import '../../widgets/floating_bottom_nav.dart';
 import '../auth/login_page.dart';
 import 'history_page.dart';
@@ -63,10 +63,9 @@ class _MainNavigationState extends State<MainNavigation> {
     HapticFeedback.selectionClick();
 
     if (index == 1 || index == 2 || index == 3) {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
-      String? token = prefs.getString('token');
+      final hasSession = await SessionService.hasSession();
 
-      if (token == null || token.isEmpty) {
+      if (!hasSession) {
         if (!mounted) return;
         Navigator.push(
           context,
@@ -82,11 +81,10 @@ class _MainNavigationState extends State<MainNavigation> {
   }
 
   Future<void> _openChatbot() async {
-    final prefs = await SharedPreferences.getInstance();
-    final token = prefs.getString('token');
+    final hasSession = await SessionService.hasSession();
     if (!mounted) return;
 
-    if (token == null || token.isEmpty) {
+    if (!hasSession) {
       Navigator.push(
         context,
         CupertinoPageRoute(builder: (context) => const LoginPage()),

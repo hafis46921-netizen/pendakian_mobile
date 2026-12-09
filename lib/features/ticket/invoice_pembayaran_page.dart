@@ -4,11 +4,11 @@ import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
-import 'package:shared_preferences/shared_preferences.dart';
 import 'package:url_launcher/url_launcher.dart';
 
-import '../../api_config.dart';
+import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
 
@@ -76,15 +76,8 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
 
     setState(() => _isCheckingStatus = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
-      final response = await http.get(
-        Uri.parse('${ApiConfig.baseUrl}/user/bookings/$bookingId/payment-status'),
-        headers: {
-          'Accept': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
+      final response = await ApiClient.get(
+        '/user/bookings/$bookingId/payment-status',
       );
 
       if (!mounted) return;
@@ -111,55 +104,31 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
         if (showFeedback) {
           final latest = _bookingData?['status']?.toString().toLowerCase();
           if (latest == 'confirmed' || latest == 'completed') {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Pembayaran berhasil dikonfirmasi.')),
-            );
+            AppSnackbar.info(context, 'Pembayaran berhasil dikonfirmasi.');
           } else if (latest == 'cancelled' || latest == 'expired') {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('Pembayaran tidak berhasil atau kedaluwarsa.'),
-                backgroundColor: Colors.red,
-              ),
-            );
+            AppSnackbar.error(context, 'Pembayaran tidak berhasil atau kedaluwarsa.');
           } else {
-            ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(content: Text('Pembayaran masih menunggu konfirmasi.')),
-            );
+            AppSnackbar.info(context, 'Pembayaran masih menunggu konfirmasi.');
           }
         }
       } else {
         setState(() => _isCheckingStatus = false);
         if (showFeedback) {
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              content: Text(_apiErrorMessage(response, fallback: 'Gagal mengecek status pembayaran')),
-              backgroundColor: Colors.red,
-            ),
-          );
+          AppSnackbar.error(context, _apiErrorMessage(response, fallback: 'Gagal mengecek status pembayaran'));
         }
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isCheckingStatus = false);
       if (showFeedback) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text('Gagal mengecek status pembayaran: $e'),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackbar.error(context, 'Gagal mengecek status pembayaran: $e');
       }
     }
   }
 
   Future<void> _mulaiPembayaran(String? snapToken) async {
     if (snapToken == null || snapToken.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text("Token pembayaran tidak ditemukan"),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackbar.error(context, "Token pembayaran tidak ditemukan");
       return;
     }
 
@@ -172,12 +141,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
       await launchUrl(url, mode: LaunchMode.externalApplication);
     } catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text("Gagal membuka halaman pembayaran: $e"),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackbar.error(context, "Gagal membuka halaman pembayaran: $e");
     }
   }
 
@@ -197,20 +161,12 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
   Future<void> _buatPembayaran() async {
     final bookingId = _bookingData?['id'];
     if (bookingId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('ID booking tidak ditemukan.'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackbar.error(context, 'ID booking tidak ditemukan.');
       return;
     }
 
     setState(() => _isCreatingPayment = true);
     try {
-      final prefs = await SharedPreferences.getInstance();
-      final token = prefs.getString('token') ?? '';
-
       final rawPendingItems = _bookingData?['pending_items'];
       final items = rawPendingItems is List
           ? rawPendingItems
@@ -219,13 +175,9 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
               .toList()
           : <Map<String, dynamic>>[];
 
-      final response = await http.post(
-        Uri.parse('${ApiConfig.baseUrl}/user/bookings/$bookingId/pay'),
-        headers: {
-          'Accept': 'application/json',
-          'Content-Type': 'application/json',
-          'Authorization': 'Bearer $token',
-        },
+      final response = await ApiClient.post(
+        '/user/bookings/$bookingId/pay',
+        headers: {'Content-Type': 'application/json'},
         body: jsonEncode({'items': items}),
       );
 
@@ -255,22 +207,12 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
         }
       } else {
         setState(() => _isCreatingPayment = false);
-        ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(
-            content: Text(_apiErrorMessage(response)),
-            backgroundColor: Colors.red,
-          ),
-        );
+        AppSnackbar.error(context, _apiErrorMessage(response));
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => _isCreatingPayment = false);
-      ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(
-          content: Text('Gagal membuat pembayaran: $e'),
-          backgroundColor: Colors.red,
-        ),
-      );
+      AppSnackbar.error(context, 'Gagal membuat pembayaran: $e');
     }
   }
 

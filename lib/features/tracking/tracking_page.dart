@@ -4,6 +4,7 @@ import 'package:geolocator/geolocator.dart';
 import 'package:latlong2/latlong.dart';
 
 import '../../theme/app_theme.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
 import 'tracking_service.dart';
@@ -185,9 +186,7 @@ class _TrackingPageState extends State<TrackingPage> {
     await _service.stopTracking();
     if (!mounted) return;
 
-    ScaffoldMessenger.of(
-      context,
-    ).showSnackBar(const SnackBar(content: Text('Tracking dihentikan.')));
+    AppSnackbar.info(context, 'Tracking dihentikan.');
   }
 
   Future<void> _showLocationHelp(TrackingException error) async {

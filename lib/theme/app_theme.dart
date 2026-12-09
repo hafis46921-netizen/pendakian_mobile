@@ -398,16 +398,24 @@ class AppTheme {
         shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
       ),
       snackBarTheme: SnackBarThemeData(
-        backgroundColor: isDark
-            ? const Color(0xFF223047)
-            : const Color(0xFF0F172A),
-        contentTextStyle: const TextStyle(
+        backgroundColor: surface,
+        contentTextStyle: TextStyle(
           fontFamily: fontFamily,
-          color: Colors.white,
-          fontSize: 14,
+          color: textPrimary,
+          fontSize: 13,
+          fontWeight: FontWeight.w600,
+          height: 1.4,
         ),
+        actionTextColor: primary,
         behavior: SnackBarBehavior.floating,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        elevation: 8,
+        insetPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        showCloseIcon: false,
+        closeIconColor: textMuted,
+        shape: RoundedRectangleBorder(
+          borderRadius: AppRadius.lgRadius,
+          side: BorderSide(color: border),
+        ),
       ),
       floatingActionButtonTheme: FloatingActionButtonThemeData(
         backgroundColor: primary,
