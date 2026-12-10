@@ -759,6 +759,70 @@ class _HistoryPageState extends State<HistoryPage> {
     }
   }
 
+  Future<void> rescheduleBooking(int bookingId, String currentDate) async {
+    final now = DateTime.now();
+    final firstDate = DateTime(now.year, now.month, now.day);
+
+    DateTime initialDate = firstDate.add(const Duration(days: 1));
+    final parsedCurrent = DateTime.tryParse(currentDate);
+    if (parsedCurrent != null) {
+      final nextDay = parsedCurrent.add(const Duration(days: 1));
+      if (nextDay.isAfter(firstDate)) initialDate = nextDay;
+    }
+
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: initialDate,
+      firstDate: firstDate,
+      lastDate: firstDate.add(const Duration(days: 365)),
+      helpText: 'Pilih tanggal naik baru',
+    );
+
+    if (picked == null || !mounted) return;
+
+    String two(int v) => v.toString().padLeft(2, '0');
+    final tanggal =
+        '${picked.year.toString().padLeft(4, '0')}-${two(picked.month)}-${two(picked.day)}';
+
+    final tanggalLama = currentDate.split('T').first;
+    if (tanggal == tanggalLama) {
+      AppSnackbar.error(
+        context,
+        'Tanggal baru tidak boleh sama dengan tanggal sebelumnya',
+      );
+      return;
+    }
+
+    setState(() => isLoading = true);
+
+    try {
+      final response = await ApiClient.patch(
+        '/user/bookings/$bookingId/reschedule',
+        body: jsonEncode({'tanggal_naik': tanggal}),
+        headers: {'Content-Type': 'application/json'},
+      );
+
+      if (!mounted) return;
+
+      if (response.statusCode == 200) {
+        AppSnackbar.success(context, 'Jadwal pendakian berhasil diubah!');
+        await fetchHistory();
+      } else {
+        final errorResponse = jsonDecode(response.body);
+        setState(() => isLoading = false);
+        AppSnackbar.error(
+          context,
+          errorResponse['message'] ?? 'Gagal mengubah jadwal',
+        );
+      }
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => isLoading = false);
+      AppLog.e('Gagal reschedule booking', e);
+      AppSnackbar.error(context, 'Gagal mengubah jadwal');
+    }
+  }
+
   Future<void> cancelAdminRequest(int requestId) async {
     bool konfirmasi =
         await showDialog(
@@ -1595,6 +1659,16 @@ class _HistoryPageState extends State<HistoryPage> {
                         color: AppColors.info,
                         onTap: () => _bukaStruk(currentBooking),
                       ),
+                      if (currentStatus.toLowerCase() == 'pending')
+                        _actionChip(
+                          icon: Icons.edit_calendar_rounded,
+                          label: 'Reschedule',
+                          color: AppColors.info,
+                          onTap: () => rescheduleBooking(
+                            currentBooking['id'],
+                            currentBooking['date']?.toString() ?? '',
+                          ),
+                        ),
                       if (currentStatus.toLowerCase() == 'pending')
                         _actionChip(
                           icon: Icons.close_rounded,

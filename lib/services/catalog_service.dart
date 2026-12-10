@@ -67,6 +67,10 @@ class CatalogService {
       return _peralatanByBasecamp[basecampId]!;
     }
 
+    // Jika memaksa data baru, cache gabungan (home) juga harus dibuang
+    // supaya peralatan terbaru ikut tampil di seluruh halaman.
+    if (forceRefresh) _allPeralatan = null;
+
     final items = <Map<String, dynamic>>[];
     try {
       final response = await http

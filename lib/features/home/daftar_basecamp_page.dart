@@ -55,11 +55,15 @@ class _DaftarBasecampPageState extends State<DaftarBasecampPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() => _isLoading = true);
 
-    final gunungs = await CatalogService.getGunungs();
-    final basecamps = await CatalogService.getBasecamps();
+    final gunungs = await CatalogService.getGunungs(
+      forceRefresh: forceRefresh,
+    );
+    final basecamps = await CatalogService.getBasecamps(
+      forceRefresh: forceRefresh,
+    );
 
     final names = <String, String>{
       for (final g in gunungs)
@@ -77,7 +81,10 @@ class _DaftarBasecampPageState extends State<DaftarBasecampPage> {
           final id = int.tryParse(basecamp['id']?.toString() ?? '');
           if (id == null) return 0;
 
-          final items = await CatalogService.getPeralatan(id);
+          final items = await CatalogService.getPeralatan(
+            id,
+            forceRefresh: forceRefresh,
+          );
           final count = items
               .where((item) => item['category'] == widget.kategori)
               .length;
@@ -187,7 +194,7 @@ class _DaftarBasecampPageState extends State<DaftarBasecampPage> {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: _isLoading ? null : _load,
+            onPressed: _isLoading ? null : () => _load(forceRefresh: true),
             icon: const Icon(Icons.refresh_rounded),
           ),
           const SizedBox(width: 4),

@@ -50,11 +50,14 @@ class _KatalogPeralatanPageState extends State<KatalogPeralatanPage> {
     super.dispose();
   }
 
-  Future<void> _load() async {
+  Future<void> _load({bool forceRefresh = false}) async {
     setState(() => _isLoading = true);
     final basecampId =
         int.tryParse(widget.basecamp['id']?.toString() ?? '') ?? 0;
-    final items = await CatalogService.getPeralatan(basecampId);
+    final items = await CatalogService.getPeralatan(
+      basecampId,
+      forceRefresh: forceRefresh,
+    );
 
     final categories = <String>{'Semua'};
     for (final item in items) {
@@ -280,7 +283,7 @@ class _KatalogPeralatanPageState extends State<KatalogPeralatanPage> {
         actions: [
           IconButton(
             tooltip: 'Muat ulang',
-            onPressed: _isLoading ? null : _load,
+            onPressed: _isLoading ? null : () => _load(forceRefresh: true),
             icon: const Icon(Icons.refresh_rounded),
           ),
           const SizedBox(width: 4),
