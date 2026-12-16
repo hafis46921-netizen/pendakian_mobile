@@ -140,6 +140,7 @@ class _HistoryPageState extends State<HistoryPage> {
               'checkout_at': item['checkout_at'],
               'basecamp_id': item['basecamp_id'],
               'rented_equipment': rented,
+              'pending_items': item['pending_items'],
             };
           }).toList();
 
@@ -185,6 +186,17 @@ class _HistoryPageState extends State<HistoryPage> {
     pemesananData.sort(sortLogic);
     pendaftaranData.sort(sortLogic);
   }
+
+  /// Status efektif booking: check-in/check-out menimpa status pembayaran.
+  String _effectiveStatus(Map<String, dynamic> booking) {
+    if (booking['checkout_at'] != null) return 'completed';
+    if (booking['checkin_at'] != null) return 'checkin';
+    return (booking['status'] ?? 'pending').toString().toLowerCase();
+  }
+
+  /// Booking hanya bisa dibatalkan/direschedule sebelum dibayar.
+  bool _bisaDikelola(Map<String, dynamic> booking) =>
+      _effectiveStatus(booking) == 'pending';
 
   BadgeTone _statusTone(String? status) {
     switch (status?.toLowerCase()) {
@@ -265,6 +277,7 @@ class _HistoryPageState extends State<HistoryPage> {
         booking['order_id']?.toString() ??
         'BOOK-${booking['id']}';
     final status = booking['status']?.toString();
+    final bisaDikelola = _bisaDikelola(booking);
     final rented = _rentedEquipment(booking);
     final tanggalNaik = booking['date']?.toString() ?? '-';
     final tanggalTurun = booking['tanggal_turun']?.toString();
@@ -490,6 +503,69 @@ class _HistoryPageState extends State<HistoryPage> {
                   const SizedBox(height: 16),
                   _equipmentSection(rented, isDark),
                   const SizedBox(height: 18),
+                  if (bisaDikelola) ...[
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(14),
+                      decoration: BoxDecoration(
+                        color: mutedBg,
+                        borderRadius: AppRadius.lgRadius,
+                        border: Border.all(color: border),
+                      ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Kelola booking',
+                            style: TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.w800,
+                              color: textPrimary,
+                            ),
+                          ),
+                          const SizedBox(height: 4),
+                          Text(
+                            'Selesaikan pembayaran untuk mengunci tiket, atau '
+                            'ubah jadwal dan batalkan sebelum membayar.',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: textSecondary,
+                            ),
+                          ),
+                          const SizedBox(height: 12),
+                          PrimaryButton(
+                            label: 'Bayar sekarang',
+                            icon: Icons.payments_outlined,
+                            onPressed: () {
+                              Navigator.pop(context);
+                              _bukaPembayaran(booking);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          PrimaryButton(
+                            label: 'Ubah jadwal',
+                            icon: Icons.edit_calendar_rounded,
+                            variant: AppButtonVariant.outline,
+                            onPressed: () {
+                              Navigator.pop(context);
+                              rescheduleBooking(booking);
+                            },
+                          ),
+                          const SizedBox(height: 8),
+                          PrimaryButton(
+                            label: 'Batalkan booking',
+                            icon: Icons.close_rounded,
+                            variant: AppButtonVariant.danger,
+                            onPressed: () {
+                              Navigator.pop(context);
+                              cancelBooking((booking['id'] as num).toInt());
+                            },
+                          ),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 18),
+                  ],
                   if (canTrack) ...[
                     PrimaryButton(
                       label: 'Lacak pendakian (GPS)',
@@ -707,36 +783,157 @@ class _HistoryPageState extends State<HistoryPage> {
     );
   }
 
-  Future<void> cancelBooking(int bookingId) async {
-    bool konfirmasi =
-        await showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Batalkan booking'),
-            content: const Text(
-              'Apakah kamu yakin ingin membatalkan pesanan tiket pendakian ini?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Kembali'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  'Ya, batalkan',
-                  style: TextStyle(
-                    color: AppColors.danger,
-                    fontWeight: FontWeight.w700,
-                  ),
+  String _pesanError(String body, String fallback) {
+    try {
+      final decoded = jsonDecode(body);
+      if (decoded is Map && decoded['message'] != null) {
+        return decoded['message'].toString();
+      }
+    } catch (_) {}
+    return fallback;
+  }
+
+  Future<bool> _konfirmasiDialog({
+    required String title,
+    required String message,
+    required String confirmLabel,
+    Color confirmColor = AppColors.primary,
+    IconData icon = Icons.help_outline_rounded,
+  }) async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final surface = isDark ? AppColors.darkSurface : AppColors.surface;
+    final border = isDark ? AppColors.darkBorder : AppColors.border;
+    final textPrimary = isDark
+        ? AppColors.darkTextPrimary
+        : AppColors.textPrimary;
+    final textSecondary = isDark
+        ? AppColors.darkTextSecondary
+        : AppColors.textSecondary;
+
+    var tone = confirmColor;
+    if (isDark && confirmColor == AppColors.danger) {
+      tone = const Color(0xFFF87171);
+    } else if (isDark && confirmColor == AppColors.primary) {
+      tone = const Color(0xFF5EA2E0);
+    }
+    final confirmFg = isDark && confirmColor == AppColors.primary
+        ? const Color(0xFF082033)
+        : Colors.white;
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => Dialog(
+        backgroundColor: Colors.transparent,
+        insetPadding: const EdgeInsets.symmetric(horizontal: 24),
+        child: Container(
+          padding: const EdgeInsets.fromLTRB(20, 20, 20, 16),
+          decoration: BoxDecoration(
+            color: surface,
+            borderRadius: AppRadius.xlRadius,
+            border: Border.all(color: border),
+            boxShadow: AppShadows.soft(Colors.black),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Container(
+                width: 44,
+                height: 44,
+                decoration: BoxDecoration(
+                  color: tone.withValues(alpha: isDark ? 0.18 : 0.10),
+                  borderRadius: BorderRadius.circular(AppRadius.md),
                 ),
+                child: Icon(icon, color: tone, size: 22),
+              ),
+              const SizedBox(height: 14),
+              Text(
+                title,
+                style: TextStyle(
+                  fontSize: 17,
+                  fontWeight: FontWeight.w800,
+                  color: textPrimary,
+                ),
+              ),
+              const SizedBox(height: 6),
+              Text(
+                message,
+                style: TextStyle(
+                  fontSize: 13,
+                  height: 1.5,
+                  color: textSecondary,
+                ),
+              ),
+              const SizedBox(height: 20),
+              Row(
+                children: [
+                  Expanded(
+                    child: OutlinedButton(
+                      onPressed: () => Navigator.pop(dialogContext, false),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        foregroundColor: textPrimary,
+                        side: BorderSide(color: border),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdRadius,
+                        ),
+                      ),
+                      child: const Text('Kembali'),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: ElevatedButton(
+                      onPressed: () => Navigator.pop(dialogContext, true),
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size.fromHeight(46),
+                        elevation: 0,
+                        backgroundColor: tone,
+                        foregroundColor: confirmFg,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: AppRadius.mdRadius,
+                        ),
+                      ),
+                      child: Text(confirmLabel),
+                    ),
+                  ),
+                ],
               ),
             ],
           ),
-        ) ??
-        false;
+        ),
+      ),
+    );
+    return result ?? false;
+  }
 
-    if (!konfirmasi) return;
+  Future<void> _bukaPembayaran(Map<String, dynamic> booking) async {
+    final payload = Map<String, dynamic>.from(booking)
+      ..remove('snap_token')
+      ..remove('redirect_url');
+
+    await Navigator.pushNamed(
+      context,
+      '/invoice_pembayaran',
+      arguments: payload,
+    );
+
+    if (!mounted) return;
+    await fetchHistory();
+  }
+
+  Future<void> cancelBooking(int bookingId) async {
+    final konfirmasi = await _konfirmasiDialog(
+      title: 'Batalkan booking?',
+      message:
+          'Tiket pendakian ini akan dibatalkan dan tidak dapat dikembalikan. '
+          'Kamu perlu membuat booking baru untuk mendaki di tanggal lain.',
+      confirmLabel: 'Ya, batalkan',
+      confirmColor: AppColors.danger,
+      icon: Icons.close_rounded,
+    );
+
+    if (!konfirmasi || !mounted) return;
 
     setState(() => isLoading = true);
 
@@ -745,36 +942,56 @@ class _HistoryPageState extends State<HistoryPage> {
         '/user/bookings/$bookingId/cancel',
       );
 
+      if (!mounted) return;
+
       if (response.statusCode == 200) {
-        AppSnackbar.success(context, "Booking sukses dibatalkan!");
-        fetchHistory();
+        AppSnackbar.success(context, 'Booking berhasil dibatalkan.');
+        await fetchHistory();
       } else {
-        final errorResponse = jsonDecode(response.body);
         setState(() => isLoading = false);
-        AppSnackbar.error(context, errorResponse['message'] ?? "Gagal membatalkan booking");
+        AppSnackbar.error(
+          context,
+          _pesanError(response.body, 'Gagal membatalkan booking'),
+        );
       }
     } catch (e) {
+      if (!mounted) return;
       setState(() => isLoading = false);
       AppLog.e('Gagal membatalkan booking', e);
+      AppSnackbar.error(
+        context,
+        'Gagal membatalkan booking. Periksa koneksi kamu.',
+      );
     }
   }
 
-  Future<void> rescheduleBooking(int bookingId, String currentDate) async {
-    final now = DateTime.now();
-    final firstDate = DateTime(now.year, now.month, now.day);
+  Future<void> rescheduleBooking(Map<String, dynamic> booking) async {
+    final bookingId = (booking['id'] as num).toInt();
+    final currentDate = booking['date']?.toString() ?? '';
+    final tanggalLama = currentDate.split('T').first;
 
-    DateTime initialDate = firstDate.add(const Duration(days: 1));
+    final now = DateTime.now();
+    final firstDate = DateTime(now.year, now.month, now.day + 1);
+    final lastDate = firstDate.add(const Duration(days: 365));
+
+    DateTime initialDate = firstDate;
     final parsedCurrent = DateTime.tryParse(currentDate);
     if (parsedCurrent != null) {
-      final nextDay = parsedCurrent.add(const Duration(days: 1));
-      if (nextDay.isAfter(firstDate)) initialDate = nextDay;
+      final nextDay = DateTime(
+        parsedCurrent.year,
+        parsedCurrent.month,
+        parsedCurrent.day + 1,
+      );
+      if (nextDay.isAfter(firstDate)) {
+        initialDate = nextDay.isAfter(lastDate) ? lastDate : nextDay;
+      }
     }
 
     final picked = await showDatePicker(
       context: context,
       initialDate: initialDate,
       firstDate: firstDate,
-      lastDate: firstDate.add(const Duration(days: 365)),
+      lastDate: lastDate,
       helpText: 'Pilih tanggal naik baru',
     );
 
@@ -784,7 +1001,6 @@ class _HistoryPageState extends State<HistoryPage> {
     final tanggal =
         '${picked.year.toString().padLeft(4, '0')}-${two(picked.month)}-${two(picked.day)}';
 
-    final tanggalLama = currentDate.split('T').first;
     if (tanggal == tanggalLama) {
       AppSnackbar.error(
         context,
@@ -792,6 +1008,18 @@ class _HistoryPageState extends State<HistoryPage> {
       );
       return;
     }
+
+    final konfirmasi = await _konfirmasiDialog(
+      title: 'Ubah jadwal pendakian',
+      message:
+          'Tanggal naik akan diubah dari '
+          '${tanggalLama.isEmpty ? '-' : tanggalLama} menjadi $tanggal.'
+          '\n\nKetersediaan kuota mengikuti validasi server.',
+      confirmLabel: 'Ya, ubah',
+      icon: Icons.edit_calendar_rounded,
+    );
+
+    if (!konfirmasi || !mounted) return;
 
     setState(() => isLoading = true);
 
@@ -808,65 +1036,58 @@ class _HistoryPageState extends State<HistoryPage> {
         AppSnackbar.success(context, 'Jadwal pendakian berhasil diubah!');
         await fetchHistory();
       } else {
-        final errorResponse = jsonDecode(response.body);
         setState(() => isLoading = false);
         AppSnackbar.error(
           context,
-          errorResponse['message'] ?? 'Gagal mengubah jadwal',
+          _pesanError(response.body, 'Gagal mengubah jadwal'),
         );
       }
     } catch (e) {
       if (!mounted) return;
       setState(() => isLoading = false);
       AppLog.e('Gagal reschedule booking', e);
-      AppSnackbar.error(context, 'Gagal mengubah jadwal');
+      AppSnackbar.error(
+        context,
+        'Gagal mengubah jadwal. Periksa koneksi kamu.',
+      );
     }
   }
 
   Future<void> cancelAdminRequest(int requestId) async {
-    bool konfirmasi =
-        await showDialog(
-          context: context,
-          builder: (context) => AlertDialog(
-            title: const Text('Batalkan pengajuan'),
-            content: const Text(
-              'Apakah Anda yakin ingin membatalkan pengajuan admin ini?',
-            ),
-            actions: [
-              TextButton(
-                onPressed: () => Navigator.pop(context, false),
-                child: const Text('Kembali'),
-              ),
-              TextButton(
-                onPressed: () => Navigator.pop(context, true),
-                child: const Text(
-                  'Ya, batalkan',
-                  style: TextStyle(color: AppColors.danger),
-                ),
-              ),
-            ],
-          ),
-        ) ??
-        false;
+    final konfirmasi = await _konfirmasiDialog(
+      title: 'Batalkan pengajuan?',
+      message:
+          'Pengajuan admin ini akan dibatalkan dan tidak dapat dikembalikan.',
+      confirmLabel: 'Ya, batalkan',
+      confirmColor: AppColors.danger,
+      icon: Icons.close_rounded,
+    );
 
-    if (!konfirmasi) return;
+    if (!konfirmasi || !mounted) return;
 
     try {
       final response = await ApiClient.delete(
         '/user/admin-requests/$requestId',
       );
 
+      if (!mounted) return;
+
       if (response.statusCode == 200) {
-        AppSnackbar.success(context, "Pengajuan berhasil dibatalkan");
-
-        fetchHistory();
+        AppSnackbar.success(context, 'Pengajuan berhasil dibatalkan.');
+        await fetchHistory();
       } else {
-        final body = jsonDecode(response.body);
-
-        AppSnackbar.warning(context, body['message'] ?? "Gagal membatalkan pengajuan");
+        AppSnackbar.warning(
+          context,
+          _pesanError(response.body, 'Gagal membatalkan pengajuan'),
+        );
       }
     } catch (e) {
+      if (!mounted) return;
       AppLog.e('Gagal membatalkan pengajuan', e);
+      AppSnackbar.error(
+        context,
+        'Gagal membatalkan pengajuan. Periksa koneksi kamu.',
+      );
     }
   }
 
@@ -1323,7 +1544,10 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
       );
 
-      AppSnackbar.success(context, "Tiket berhasil didownload, membuka file...");
+      AppSnackbar.success(
+        context,
+        "Tiket berhasil didownload, membuka file...",
+      );
 
       // 3. Eksekusi OpenFile dan tangkap responnya
       final result = await OpenFile.open(filePath);
@@ -1338,10 +1562,16 @@ class _HistoryPageState extends State<HistoryPage> {
         return;
       }
       AppLog.e('Download tiket gagal', e);
-      AppSnackbar.error(context, "Gagal download tiket. Pastikan tiket sudah diverifikasi!");
+      AppSnackbar.error(
+        context,
+        "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
+      );
     } catch (e) {
       AppLog.e('Download tiket gagal', e);
-      AppSnackbar.error(context, "Gagal download tiket. Pastikan tiket sudah diverifikasi!");
+      AppSnackbar.error(
+        context,
+        "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
+      );
     }
   }
 
@@ -1529,11 +1759,7 @@ class _HistoryPageState extends State<HistoryPage> {
       itemCount: data.length,
       itemBuilder: (context, index) {
         final currentBooking = data[index];
-        final String currentStatus = currentBooking['checkout_at'] != null
-            ? 'completed'
-            : currentBooking['checkin_at'] != null
-            ? 'checkin'
-            : (currentBooking['status'] ?? 'pending');
+        final String currentStatus = _effectiveStatus(currentBooking);
 
         return Container(
           margin: const EdgeInsets.only(bottom: 14),
@@ -1638,6 +1864,15 @@ class _HistoryPageState extends State<HistoryPage> {
                     spacing: 8,
                     runSpacing: 8,
                     children: [
+                      if (isPemesananTab && _bisaDikelola(currentBooking))
+                        _actionChip(
+                          icon: Icons.payments_outlined,
+                          label: 'Bayar',
+                          color: isDark
+                              ? const Color(0xFF93C5FD)
+                              : AppColors.primary,
+                          onTap: () => _bukaPembayaran(currentBooking),
+                        ),
                       _actionChip(
                         icon: Icons.confirmation_number_outlined,
                         label: 'Lihat detail',
@@ -1659,17 +1894,14 @@ class _HistoryPageState extends State<HistoryPage> {
                         color: AppColors.info,
                         onTap: () => _bukaStruk(currentBooking),
                       ),
-                      if (currentStatus.toLowerCase() == 'pending')
+                      if (isPemesananTab && _bisaDikelola(currentBooking))
                         _actionChip(
                           icon: Icons.edit_calendar_rounded,
                           label: 'Reschedule',
                           color: AppColors.info,
-                          onTap: () => rescheduleBooking(
-                            currentBooking['id'],
-                            currentBooking['date']?.toString() ?? '',
-                          ),
+                          onTap: () => rescheduleBooking(currentBooking),
                         ),
-                      if (currentStatus.toLowerCase() == 'pending')
+                      if (isPemesananTab && _bisaDikelola(currentBooking))
                         _actionChip(
                           icon: Icons.close_rounded,
                           label: 'Batalkan',
