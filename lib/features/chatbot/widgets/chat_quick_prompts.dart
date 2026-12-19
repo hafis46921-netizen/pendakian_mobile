@@ -60,7 +60,7 @@ class ChatQuickPrompts extends StatelessWidget {
                       width: 38,
                       height: 38,
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(
+                        color: AppColors.primary.withValues(alpha: 
                           isDark ? 0.2 : 0.08,
                         ),
                         borderRadius: BorderRadius.circular(AppRadius.sm),

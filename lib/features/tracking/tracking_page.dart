@@ -278,7 +278,7 @@ class _TrackingPageState extends State<TrackingPage> {
                   width: 72,
                   height: 72,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.08),
+                    color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.08),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -343,10 +343,10 @@ class _TrackingPageState extends State<TrackingPage> {
             Container(
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(
-                color: AppColors.danger.withOpacity(isDark ? 0.12 : 0.08),
+                color: AppColors.danger.withValues(alpha: isDark ? 0.12 : 0.08),
                 borderRadius: AppRadius.mdRadius,
                 border: Border.all(
-                  color: AppColors.danger.withOpacity(isDark ? 0.35 : 0.2),
+                  color: AppColors.danger.withValues(alpha: isDark ? 0.35 : 0.2),
                 ),
               ),
               child: Row(
@@ -417,7 +417,7 @@ class _TrackingPageState extends State<TrackingPage> {
               shape: BoxShape.circle,
               border: Border.all(color: AppColors.border),
               boxShadow: [
-                BoxShadow(color: Colors.black.withOpacity(0.12), blurRadius: 8),
+                BoxShadow(color: Colors.black.withValues(alpha: 0.12), blurRadius: 8),
               ],
             ),
             child: const Icon(
@@ -440,7 +440,7 @@ class _TrackingPageState extends State<TrackingPage> {
               border: Border.all(color: Colors.white, width: 3),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.25),
+                  color: Colors.black.withValues(alpha: 0.25),
                   blurRadius: 10,
                 ),
               ],
@@ -483,8 +483,8 @@ class _TrackingPageState extends State<TrackingPage> {
                     point: fix.latLng,
                     radius: fix.accuracy ?? 0,
                     useRadiusInMeter: true,
-                    color: AppColors.info.withOpacity(0.10),
-                    borderColor: AppColors.info.withOpacity(0.35),
+                    color: AppColors.info.withValues(alpha: 0.10),
+                    borderColor: AppColors.info.withValues(alpha: 0.35),
                     borderStrokeWidth: 1,
                   ),
                 ],
@@ -578,7 +578,7 @@ class _TrackingPageState extends State<TrackingPage> {
               ? null
               : [
                   BoxShadow(
-                    color: Colors.black.withOpacity(0.06),
+                    color: Colors.black.withValues(alpha: 0.06),
                     blurRadius: 10,
                     offset: const Offset(0, 3),
                   ),
@@ -617,7 +617,7 @@ class _TrackingPageState extends State<TrackingPage> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+            color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
             blurRadius: 20,
             offset: const Offset(0, -4),
           ),
@@ -733,10 +733,10 @@ class _TrackingPageState extends State<TrackingPage> {
               Container(
                 padding: const EdgeInsets.all(12),
                 decoration: BoxDecoration(
-                  color: AppColors.warning.withOpacity(isDark ? 0.14 : 0.1),
+                  color: AppColors.warning.withValues(alpha: isDark ? 0.14 : 0.1),
                   borderRadius: AppRadius.mdRadius,
                   border: Border.all(
-                    color: AppColors.warning.withOpacity(isDark ? 0.3 : 0.2),
+                    color: AppColors.warning.withValues(alpha: isDark ? 0.3 : 0.2),
                   ),
                 ),
                 child: Row(

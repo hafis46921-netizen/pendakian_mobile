@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
@@ -13,20 +14,31 @@ import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
 import '../notification/notification_center.dart';
+import 'widgets/turnstile_captcha.dart';
 
 class LoginPage extends StatefulWidget {
   const LoginPage({super.key});
 
   @override
-  _LoginPageState createState() => _LoginPageState();
+  LoginPageState createState() => LoginPageState();
 }
 
-class _LoginPageState extends State<LoginPage> {
+class LoginPageState extends State<LoginPage> {
   final _formKey = GlobalKey<FormState>();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
   bool isLoading = false;
   bool _obscurePassword = true;
+
+  // CAPTCHA Cloudflare Turnstile (mobile). Token dikirim ke endpoint web
+  // `/web/login` yang sudah mewajibkan Turnstile di backend.
+  final TurnstileController _captchaController = TurnstileController();
+  String? _captchaToken;
+
+  bool get _pakaiCaptcha =>
+      !kIsWeb &&
+      (defaultTargetPlatform == TargetPlatform.android ||
+          defaultTargetPlatform == TargetPlatform.iOS);
 
   final GoogleSignIn _googleSignIn = GoogleSignIn(
     clientId:
@@ -165,20 +177,30 @@ class _LoginPageState extends State<LoginPage> {
       return;
     }
 
+    if (_pakaiCaptcha && (_captchaToken == null || _captchaToken!.isEmpty)) {
+      AppSnackbar.warning(
+        context,
+        "Silakan selesaikan verifikasi keamanan terlebih dahulu.",
+      );
+      return;
+    }
+
     setState(() {
       isLoading = true;
     });
 
+    var loginBerhasil = false;
     try {
       AppLog.d('Mengirim request login');
 
       final appCheckHeaders = await AppCheckService.headers();
       final response = await ApiClient.post(
-        '/login',
+        _pakaiCaptcha ? '/web/login' : '/login',
         headers: {'Content-Type': 'application/json', ...appCheckHeaders},
         body: jsonEncode({
           "email": emailController.text.trim(),
           "password": passwordController.text,
+          if (_pakaiCaptcha) "captcha_token": _captchaToken,
         }),
         timeout: const Duration(seconds: 10),
         auth: false,
@@ -187,6 +209,7 @@ class _LoginPageState extends State<LoginPage> {
       AppLog.d('Login status: ${response.statusCode}');
 
       if (response.statusCode == 200 || response.statusCode == 201) {
+        loginBerhasil = true;
         final data = jsonDecode(response.body);
 
         try {
@@ -236,6 +259,11 @@ class _LoginPageState extends State<LoginPage> {
       if (!mounted) return;
       AppSnackbar.error(context, "Tidak dapat terhubung ke server backend");
     } finally {
+      // Token Turnstile sekali pakai; minta token baru jika login gagal.
+      if (_pakaiCaptcha && !loginBerhasil) {
+        _captchaToken = null;
+        _captchaController.reset();
+      }
       if (mounted) {
         setState(() {
           isLoading = false;
@@ -282,7 +310,7 @@ class _LoginPageState extends State<LoginPage> {
                               height: 76,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withOpacity(
+                                color: AppColors.primary.withValues(alpha: 
                                   isDark ? 0.18 : 0.1,
                                 ),
                                 borderRadius: BorderRadius.circular(22),
@@ -384,6 +412,17 @@ class _LoginPageState extends State<LoginPage> {
                                 ),
                               ),
                             ),
+                            if (_pakaiCaptcha) ...[
+                              const SizedBox(height: 14),
+                              TurnstileCaptcha(
+                                controller: _captchaController,
+                                isDark: isDark,
+                                onTokenChanged: (token) {
+                                  if (!mounted) return;
+                                  setState(() => _captchaToken = token);
+                                },
+                              ),
+                            ],
                             const SizedBox(height: 8),
                             Align(
                               alignment: Alignment.centerRight,

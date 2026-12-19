@@ -238,7 +238,7 @@ class _ProfilePageState extends State<ProfilePage> {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: primary.withOpacity(0.2), width: 2),
+              border: Border.all(color: primary.withValues(alpha: 0.2), width: 2),
             ),
             child: CircleAvatar(
               radius: 32,
@@ -286,7 +286,7 @@ class _ProfilePageState extends State<ProfilePage> {
                   ),
                   decoration: BoxDecoration(
                     color: isDark
-                        ? AppColors.success.withOpacity(0.15)
+                        ? AppColors.success.withValues(alpha: 0.15)
                         : AppColors.successSoft,
                     borderRadius: BorderRadius.circular(AppRadius.pill),
                   ),
@@ -383,7 +383,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 width: 38,
                 height: 38,
                 decoration: BoxDecoration(
-                  color: primary.withOpacity(isDark ? 0.14 : 0.08),
+                  color: primary.withValues(alpha: isDark ? 0.14 : 0.08),
                   borderRadius: BorderRadius.circular(11),
                 ),
                 child: Icon(item.icon, size: 20, color: primary),
@@ -438,9 +438,9 @@ class _ProfilePageState extends State<ProfilePage> {
         style: OutlinedButton.styleFrom(
           minimumSize: const Size.fromHeight(50),
           backgroundColor: isDark
-              ? AppColors.danger.withOpacity(0.08)
-              : AppColors.dangerSoft.withOpacity(0.4),
-          side: BorderSide(color: danger.withOpacity(0.25)),
+              ? AppColors.danger.withValues(alpha: 0.08)
+              : AppColors.dangerSoft.withValues(alpha: 0.4),
+          side: BorderSide(color: danger.withValues(alpha: 0.25)),
           shape: RoundedRectangleBorder(borderRadius: AppRadius.mdRadius),
         ),
       ),
@@ -466,7 +466,7 @@ class _ProfilePageState extends State<ProfilePage> {
               width: 88,
               height: 88,
               decoration: BoxDecoration(
-                color: primary.withOpacity(0.1),
+                color: primary.withValues(alpha: 0.1),
                 shape: BoxShape.circle,
               ),
               child: Icon(Icons.lock_outline_rounded, size: 42, color: primary),

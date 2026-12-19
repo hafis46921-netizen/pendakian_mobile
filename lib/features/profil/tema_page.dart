@@ -163,7 +163,7 @@ class _ThemeOption extends StatelessWidget {
                   width: 40,
                   height: 40,
                   decoration: BoxDecoration(
-                    color: active.withOpacity(isDark ? 0.16 : 0.1),
+                    color: active.withValues(alpha: isDark ? 0.16 : 0.1),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Icon(icon, color: active, size: 20),

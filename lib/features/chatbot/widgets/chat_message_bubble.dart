@@ -41,14 +41,14 @@ class ChatMessageBubble extends StatelessWidget {
             ? null
             : [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.03),
+                  color: Colors.black.withValues(alpha: 0.03),
                   blurRadius: 12,
                   offset: const Offset(0, 4),
                 ),
               ],
       ),
       child: message.isPending
-          ? _TypingIndicator(color: assistantFg.withOpacity(0.65))
+          ? _TypingIndicator(color: assistantFg.withValues(alpha: 0.65))
           : message.isUser || message.isError
           ? Text(
               message.content,
@@ -100,7 +100,7 @@ class ChatMessageBubble extends StatelessWidget {
                       fontWeight: FontWeight.w700,
                     ),
                     blockquote: TextStyle(
-                      color: assistantFg.withOpacity(0.85),
+                      color: assistantFg.withValues(alpha: 0.85),
                       fontSize: 14.5,
                       height: 1.5,
                     ),
@@ -247,7 +247,7 @@ class _TypingIndicatorState extends State<_TypingIndicator>
               width: 7,
               height: 7,
               decoration: BoxDecoration(
-                color: widget.color.withOpacity(opacity),
+                color: widget.color.withValues(alpha: opacity),
                 shape: BoxShape.circle,
               ),
             );

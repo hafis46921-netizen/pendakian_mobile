@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <!-- Lebar viewport dikunci 320px agar widget Turnstile (300px) tetap utuh
+         dan otomatis diskalakan pada layar HP yang sempit. -->
+    <meta
+      name="viewport"
+      content="width=320, maximum-scale=1, user-scalable=no"
+    />
+    <title>Verifikasi Keamanan</title>
+    <style>
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        height: 100%;
+        background: transparent;
+        overflow: hidden;
+        font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+      }
+      body {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+      #turnstile {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="turnstile"></div>
+
+    <script>
+      // Halaman ini dibundel di dalam aplikasi Flutter dan dimuat ke WebView
+      // dengan base URL https://summitgo.cicd.my.id/ agar Cloudflare Turnstile
+      // mengenali hostname yang terdaftar tanpa perlu file terpisah di server.
+      // Konfigurasi (siteKey, theme, language) disuntikkan dari Dart.
+      var CONFIG = __TURNSTILE_CONFIG__;
+      var widgetId = null;
+
+      function send(payload) {
+        try {
+          var message = JSON.stringify(payload);
+          if (
+            window.TurnstileChannel &&
+            typeof window.TurnstileChannel.postMessage === "function"
+          ) {
+            window.TurnstileChannel.postMessage(message);
+          }
+        } catch (e) {
+          // Abaikan: channel belum terpasang.
+        }
+      }
+
+      function onTurnstileLoad() {
+        if (!window.turnstile) {
+          send({ event: "error", message: "Skrip Turnstile gagal dimuat." });
+          return;
+        }
+
+        try {
+          widgetId = window.turnstile.render("#turnstile", {
+            sitekey: CONFIG.siteKey,
+            theme: CONFIG.theme,
+            language: CONFIG.language,
+            callback: function (token) {
+              send({ event: "success", token: token });
+            },
+            "expired-callback": function () {
+              send({ event: "expired" });
+            },
+            "timeout-callback": function () {
+              send({ event: "expired" });
+            },
+            "error-callback": function (code) {
+              send({ event: "error", message: String(code || "unknown") });
+            },
+          });
+          send({ event: "ready" });
+        } catch (e) {
+          send({ event: "error", message: String(e) });
+        }
+      }
+
+      // Dipanggil dari Flutter untuk meminta token baru.
+      window.resetTurnstile = function () {
+        try {
+          if (window.turnstile && widgetId !== null) {
+            window.turnstile.reset(widgetId);
+            send({ event: "expired" });
+          } else {
+            window.location.reload();
+          }
+        } catch (e) {
+          window.location.reload();
+        }
+      };
+    </script>
+    <script
+      src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit&onload=onTurnstileLoad"
+      async
+      defer
+    ></script>
+    <noscript>JavaScript diperlukan untuk verifikasi keamanan.</noscript>
+  </body>
+</html>

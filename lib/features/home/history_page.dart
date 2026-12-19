@@ -1,5 +1,6 @@
 // lib/features/ticket/history_page.dart
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:dio/dio.dart';
 import 'package:flutter/material.dart';
@@ -12,13 +13,13 @@ import '../../api_config.dart';
 import '../../services/api_client.dart';
 import '../../services/secure_screen.dart';
 import '../../services/session_service.dart';
-import '../../services/ticket_cache.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_log.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
 import '../ticket/struk_tiket_page.dart';
+import '../tracking/tracking_models.dart';
 import '../tracking/tracking_page.dart';
 
 class HistoryPage extends StatefulWidget {
@@ -175,13 +176,13 @@ class _HistoryPageState extends State<HistoryPage> {
 
   // Fungsi Logika Mengurutkan Tanggal Pendakian
   void _urutkanData() {
-    int Function(dynamic, dynamic) sortLogic = (a, b) {
+    int sortLogic(dynamic a, dynamic b) {
       DateTime dateA =
           DateTime.tryParse(a['date']?.toString() ?? '') ?? DateTime(1970);
       DateTime dateB =
           DateTime.tryParse(b['date']?.toString() ?? '') ?? DateTime(1970);
       return _isNewestFirst ? dateB.compareTo(dateA) : dateA.compareTo(dateB);
-    };
+    }
 
     pemesananData.sort(sortLogic);
     pendaftaranData.sort(sortLogic);
@@ -558,7 +559,7 @@ class _HistoryPageState extends State<HistoryPage> {
                             variant: AppButtonVariant.danger,
                             onPressed: () {
                               Navigator.pop(context);
-                              cancelBooking((booking['id'] as num).toInt());
+                              cancelBooking(parseInt(booking['id']) ?? 0);
                             },
                           ),
                         ],
@@ -577,7 +578,7 @@ class _HistoryPageState extends State<HistoryPage> {
                           context,
                           MaterialPageRoute(
                             builder: (context) => TrackingPage(
-                              bookingId: (booking['id'] as num).toInt(),
+                              bookingId: parseInt(booking['id']) ?? 0,
                               bookingLabel:
                                   booking['order_id']?.toString() ??
                                   '#${booking['id']}',
@@ -966,13 +967,29 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> rescheduleBooking(Map<String, dynamic> booking) async {
-    final bookingId = (booking['id'] as num).toInt();
+    final bookingId = parseInt(booking['id']) ?? 0;
     final currentDate = booking['date']?.toString() ?? '';
     final tanggalLama = currentDate.split('T').first;
 
     final now = DateTime.now();
     final firstDate = DateTime(now.year, now.month, now.day + 1);
-    final lastDate = firstDate.add(const Duration(days: 365));
+    var lastDate = firstDate.add(const Duration(days: 365));
+
+    // Tanggal naik baru tidak boleh melewati tanggal turun yang sudah ada.
+    final tanggalTurunRaw = booking['tanggal_turun']?.toString() ?? '';
+    final tanggalTurun = tanggalTurunRaw.split('T').first;
+    final parsedTurun = DateTime.tryParse(tanggalTurun);
+    DateTime? batasTurun;
+    if (parsedTurun != null) {
+      batasTurun = DateTime(
+        parsedTurun.year,
+        parsedTurun.month,
+        parsedTurun.day,
+      );
+      if (batasTurun.isAfter(firstDate) && batasTurun.isBefore(lastDate)) {
+        lastDate = batasTurun;
+      }
+    }
 
     DateTime initialDate = firstDate;
     final parsedCurrent = DateTime.tryParse(currentDate);
@@ -1005,6 +1022,15 @@ class _HistoryPageState extends State<HistoryPage> {
       AppSnackbar.error(
         context,
         'Tanggal baru tidak boleh sama dengan tanggal sebelumnya',
+      );
+      return;
+    }
+
+    final pickedDate = DateTime(picked.year, picked.month, picked.day);
+    if (batasTurun != null && pickedDate.isAfter(batasTurun)) {
+      AppSnackbar.error(
+        context,
+        'Tanggal naik tidak boleh melewati tanggal turun ($tanggalTurun)',
       );
       return;
     }
@@ -1299,10 +1325,10 @@ class _HistoryPageState extends State<HistoryPage> {
                     width: double.infinity,
                     padding: const EdgeInsets.all(12),
                     decoration: BoxDecoration(
-                      color: AppColors.danger.withOpacity(isDark ? 0.14 : 0.08),
+                      color: AppColors.danger.withValues(alpha: isDark ? 0.14 : 0.08),
                       borderRadius: AppRadius.mdRadius,
                       border: Border.all(
-                        color: AppColors.danger.withOpacity(0.25),
+                        color: AppColors.danger.withValues(alpha: 0.25),
                       ),
                     ),
                     child: Text(
@@ -1346,7 +1372,7 @@ class _HistoryPageState extends State<HistoryPage> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withOpacity(
+                          color: AppColors.primary.withValues(alpha: 
                             isDark ? 0.18 : 0.08,
                           ),
                           borderRadius: BorderRadius.circular(10),
@@ -1467,7 +1493,7 @@ class _HistoryPageState extends State<HistoryPage> {
                     width: 2,
                     margin: const EdgeInsets.symmetric(vertical: 2),
                     color: done
-                        ? color.withOpacity(0.35)
+                        ? color.withValues(alpha: 0.35)
                         : (isDark
                               ? AppColors.darkBorder
                               : const Color(0xFFE2E8F0)),
@@ -1517,8 +1543,10 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   Future<void> downloadTicketPdf(int bookingId) async {
+    String? tempPath;
     try {
       final token = await SessionService.token();
+      if (!mounted) return;
       if (token == null || token.isEmpty) {
         AppSnackbar.warning(context, 'Silakan login terlebih dahulu.');
         return;
@@ -1526,14 +1554,15 @@ class _HistoryPageState extends State<HistoryPage> {
 
       // 1. Gunakan Temporary Directory agar PDF Viewer bisa membaca filenya
       final dir = await getTemporaryDirectory();
+      if (!mounted) return;
       final filePath = "${dir.path}/ticket_$bookingId.pdf";
-      await TicketCache.deleteTicket(bookingId);
+      tempPath = "${dir.path}/ticket_${bookingId}_download.tmp";
 
       AppSnackbar.info(context, "Sedang mengunduh tiket...");
 
       await Dio().download(
         "${ApiConfig.baseUrl}/user/bookings/$bookingId/pdf",
-        filePath,
+        tempPath,
         options: Options(
           headers: {
             "Authorization": "Bearer $token",
@@ -1544,6 +1573,17 @@ class _HistoryPageState extends State<HistoryPage> {
         ),
       );
 
+      // Ganti cache lama hanya setelah unduhan baru berhasil, agar tiket yang
+      // sudah ter-cache tidak hilang jika unduhan gagal.
+      final tempFile = File(tempPath);
+      if (!await tempFile.exists()) {
+        throw Exception('File tiket hasil unduhan tidak ditemukan');
+      }
+      final targetFile = File(filePath);
+      if (await targetFile.exists()) await targetFile.delete();
+      await tempFile.rename(filePath);
+
+      if (!mounted) return;
       AppSnackbar.success(
         context,
         "Tiket berhasil didownload, membuka file...",
@@ -1552,27 +1592,40 @@ class _HistoryPageState extends State<HistoryPage> {
       // 3. Eksekusi OpenFile dan tangkap responnya
       final result = await OpenFile.open(filePath);
 
+      if (!mounted) return;
       if (result.type != ResultType.done) {
         AppLog.w("Gagal membuka file: ${result.message}");
         AppSnackbar.warning(context, "Tidak ada aplikasi PDF Viewer di HP ini");
       }
     } on DioException catch (e) {
+      await _hapusFileSementara(tempPath);
       if (e.response?.statusCode == 401) {
         SessionService.handleUnauthorized();
         return;
       }
       AppLog.e('Download tiket gagal', e);
+      if (!mounted) return;
       AppSnackbar.error(
         context,
         "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
       );
     } catch (e) {
+      await _hapusFileSementara(tempPath);
       AppLog.e('Download tiket gagal', e);
+      if (!mounted) return;
       AppSnackbar.error(
         context,
         "Gagal download tiket. Pastikan tiket sudah diverifikasi!",
       );
     }
+  }
+
+  Future<void> _hapusFileSementara(String? path) async {
+    if (path == null) return;
+    try {
+      final file = File(path);
+      if (await file.exists()) await file.delete();
+    } catch (_) {}
   }
 
   @override
@@ -1593,7 +1646,7 @@ class _HistoryPageState extends State<HistoryPage> {
                   width: 88,
                   height: 88,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.08),
+                    color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.08),
                     shape: BoxShape.circle,
                   ),
                   child: Icon(
@@ -1723,7 +1776,7 @@ class _HistoryPageState extends State<HistoryPage> {
                 width: 72,
                 height: 72,
                 decoration: BoxDecoration(
-                  color: AppColors.primary.withOpacity(isDark ? 0.16 : 0.08),
+                  color: AppColors.primary.withValues(alpha: isDark ? 0.16 : 0.08),
                   shape: BoxShape.circle,
                 ),
                 child: Icon(
@@ -1953,9 +2006,9 @@ class _HistoryPageState extends State<HistoryPage> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
         decoration: BoxDecoration(
-          color: color.withOpacity(0.08),
+          color: color.withValues(alpha: 0.08),
           borderRadius: BorderRadius.circular(AppRadius.pill),
-          border: Border.all(color: color.withOpacity(0.18)),
+          border: Border.all(color: color.withValues(alpha: 0.18)),
         ),
         child: Row(
           mainAxisSize: MainAxisSize.min,

@@ -406,9 +406,9 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                                   begin: Alignment.topCenter,
                                   end: Alignment.bottomCenter,
                                   colors: [
-                                    Colors.black.withOpacity(0.2),
-                                    Colors.black.withOpacity(0.15),
-                                    Colors.black.withOpacity(0.55),
+                                    Colors.black.withValues(alpha: 0.2),
+                                    Colors.black.withValues(alpha: 0.15),
+                                    Colors.black.withValues(alpha: 0.55),
                                   ],
                                 ),
                               ),
@@ -420,7 +420,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                               child: Text(
                                 'Tambahkan perlengkapan yang kamu butuhkan',
                                 style: TextStyle(
-                                  color: Colors.white.withOpacity(0.9),
+                                  color: Colors.white.withValues(alpha: 0.9),
                                   fontSize: 13,
                                   fontWeight: FontWeight.w500,
                                 ),
@@ -615,7 +615,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(isDark ? 0.2 : 0.06),
+                          color: Colors.black.withValues(alpha: isDark ? 0.2 : 0.06),
                           blurRadius: 16,
                           offset: const Offset(0, -4),
                         ),
@@ -842,7 +842,7 @@ class _StepperButton extends StatelessWidget {
         ? (isDark ? const Color(0xFF082033) : Colors.white)
         : (isDark ? AppColors.darkTextPrimary : AppColors.textPrimary);
     return Material(
-      color: disabled ? bg.withOpacity(0.45) : bg,
+      color: disabled ? bg.withValues(alpha: 0.45) : bg,
       borderRadius: BorderRadius.circular(12),
       child: InkWell(
         onTap: onTap,
@@ -853,7 +853,7 @@ class _StepperButton extends StatelessWidget {
           child: Icon(
             icon,
             size: 18,
-            color: disabled ? fg.withOpacity(0.5) : fg,
+            color: disabled ? fg.withValues(alpha: 0.5) : fg,
           ),
         ),
       ),

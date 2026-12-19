@@ -44,7 +44,7 @@ class _PeraturanDialogState extends State<PeraturanDialog> {
                     height: 44,
                     decoration: BoxDecoration(
                       color: isDark
-                          ? AppColors.primary.withOpacity(0.18)
+                          ? AppColors.primary.withValues(alpha: 0.18)
                           : AppColors.primaryContainer,
                       borderRadius: BorderRadius.circular(14),
                     ),
@@ -160,14 +160,14 @@ class _PeraturanDialogState extends State<PeraturanDialog> {
                   padding: const EdgeInsets.all(12),
                   decoration: BoxDecoration(
                     color: isChecked
-                        ? AppColors.success.withOpacity(isDark ? 0.14 : 0.08)
+                        ? AppColors.success.withValues(alpha: isDark ? 0.14 : 0.08)
                         : (isDark
                               ? AppColors.darkSurfaceMuted
                               : AppColors.surfaceMuted),
                     borderRadius: AppRadius.mdRadius,
                     border: Border.all(
                       color: isChecked
-                          ? AppColors.success.withOpacity(0.35)
+                          ? AppColors.success.withValues(alpha: 0.35)
                           : (isDark ? AppColors.darkBorder : AppColors.border),
                     ),
                   ),

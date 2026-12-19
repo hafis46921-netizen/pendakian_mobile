@@ -44,11 +44,11 @@ class FloatingBottomNav extends StatelessWidget {
         ? AppColors.darkTextMuted
         : AppColors.textSecondary;
     final glassColor = isDark
-        ? AppColors.darkSurface.withOpacity(0.80)
-        : Colors.white.withOpacity(0.78);
+        ? AppColors.darkSurface.withValues(alpha: 0.80)
+        : Colors.white.withValues(alpha: 0.78);
     final glassBorder = isDark
-        ? Colors.white.withOpacity(0.09)
-        : Colors.white.withOpacity(0.75);
+        ? Colors.white.withValues(alpha: 0.09)
+        : Colors.white.withValues(alpha: 0.75);
 
     return SafeArea(
       top: false,
@@ -169,8 +169,8 @@ class FloatingBottomNav extends StatelessWidget {
         child: InkWell(
           onTap: () => onItemTap(index),
           borderRadius: BorderRadius.circular(18),
-          splashColor: activeColor.withOpacity(0.08),
-          highlightColor: activeColor.withOpacity(0.04),
+          splashColor: activeColor.withValues(alpha: 0.08),
+          highlightColor: activeColor.withValues(alpha: 0.04),
           child: Column(
             mainAxisAlignment: MainAxisAlignment.center,
             children: [
@@ -183,7 +183,7 @@ class FloatingBottomNav extends StatelessWidget {
                 ),
                 decoration: BoxDecoration(
                   color: selected
-                      ? activeColor.withOpacity(isDark ? 0.18 : 0.12)
+                      ? activeColor.withValues(alpha: isDark ? 0.18 : 0.12)
                       : Colors.transparent,
                   borderRadius: BorderRadius.circular(14),
                 ),
@@ -258,7 +258,7 @@ class _ChatbotButton extends StatelessWidget {
             ),
             boxShadow: [
               BoxShadow(
-                color: const Color(0xFF1D4ED8).withOpacity(isDark ? 0.5 : 0.38),
+                color: const Color(0xFF1D4ED8).withValues(alpha: isDark ? 0.5 : 0.38),
                 blurRadius: 18,
                 offset: const Offset(0, 8),
               ),

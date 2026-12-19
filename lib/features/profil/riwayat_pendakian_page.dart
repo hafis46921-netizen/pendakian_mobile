@@ -88,7 +88,7 @@ class RiwayatPendakianPage extends StatelessWidget {
                   width: 44,
                   height: 44,
                   decoration: BoxDecoration(
-                    color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.1),
+                    color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.1),
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Icon(

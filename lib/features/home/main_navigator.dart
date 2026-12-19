@@ -16,10 +16,10 @@ class MainNavigation extends StatefulWidget {
   const MainNavigation({super.key, this.initialIndex = 0});
 
   @override
-  _MainNavigationState createState() => _MainNavigationState();
+  MainNavigationState createState() => MainNavigationState();
 }
 
-class _MainNavigationState extends State<MainNavigation> {
+class MainNavigationState extends State<MainNavigation> {
   late int _currentIndex;
 
   static const List<FloatingNavItem> _navItems = [

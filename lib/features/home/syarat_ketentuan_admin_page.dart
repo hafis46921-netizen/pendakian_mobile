@@ -81,7 +81,7 @@ class _SyaratKetentuanAdminPageState extends State<SyaratKetentuanAdminPage> {
                                 height: 28,
                                 alignment: Alignment.center,
                                 decoration: BoxDecoration(
-                                  color: AppColors.primary.withOpacity(
+                                  color: AppColors.primary.withValues(alpha: 
                                     isDark ? 0.18 : 0.08,
                                   ),
                                   borderRadius: BorderRadius.circular(8),
@@ -123,9 +123,9 @@ class _SyaratKetentuanAdminPageState extends State<SyaratKetentuanAdminPage> {
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: AppColors.success.withOpacity(isDark ? 0.12 : 0.08),
+                  color: AppColors.success.withValues(alpha: isDark ? 0.12 : 0.08),
                   border: Border.all(
-                    color: AppColors.success.withOpacity(isDark ? 0.35 : 0.25),
+                    color: AppColors.success.withValues(alpha: isDark ? 0.35 : 0.25),
                   ),
                   borderRadius: AppRadius.mdRadius,
                 ),

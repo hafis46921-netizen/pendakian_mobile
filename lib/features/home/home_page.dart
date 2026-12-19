@@ -413,7 +413,7 @@ class _HomePageState extends State<HomePage> {
                     border: Border.all(color: border),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(isDark ? 0.3 : 0.08),
+                        color: Colors.black.withValues(alpha: isDark ? 0.3 : 0.08),
                         blurRadius: 20,
                         offset: const Offset(0, 8),
                       ),
@@ -435,7 +435,7 @@ class _HomePageState extends State<HomePage> {
                           width: 36,
                           height: 36,
                           decoration: BoxDecoration(
-                            color: AppColors.primary.withOpacity(
+                            color: AppColors.primary.withValues(alpha: 
                               isDark ? 0.2 : 0.08,
                             ),
                             borderRadius: BorderRadius.circular(10),
@@ -597,8 +597,8 @@ class _HomePageState extends State<HomePage> {
                           begin: Alignment.topCenter,
                           end: Alignment.bottomCenter,
                           colors: [
-                            Colors.black.withOpacity(0.05),
-                            Colors.black.withOpacity(0.55),
+                            Colors.black.withValues(alpha: 0.05),
+                            Colors.black.withValues(alpha: 0.55),
                           ],
                         ),
                       ),
@@ -631,7 +631,7 @@ class _HomePageState extends State<HomePage> {
                         Text(
                           'Cek status jalur, kuota, dan siapkan pendakianmu.',
                           style: TextStyle(
-                            color: Colors.white.withOpacity(0.88),
+                            color: Colors.white.withValues(alpha: 0.88),
                             fontSize: 12,
                             fontWeight: FontWeight.w500,
                           ),
@@ -917,7 +917,7 @@ class _HomePageState extends State<HomePage> {
               width: 44,
               height: 44,
               decoration: BoxDecoration(
-                color: color.withOpacity(isDark ? 0.2 : 0.1),
+                color: color.withValues(alpha: isDark ? 0.2 : 0.1),
                 borderRadius: AppRadius.mdRadius,
               ),
               child: Icon(icon, color: color, size: 22),
@@ -1137,7 +1137,7 @@ class _HomePageState extends State<HomePage> {
                 width: 42,
                 height: 42,
                 decoration: BoxDecoration(
-                  color: item.color.withOpacity(isDark ? 0.18 : 0.1),
+                  color: item.color.withValues(alpha: isDark ? 0.18 : 0.1),
                   borderRadius: BorderRadius.circular(12),
                 ),
                 child: Icon(item.icon, size: 20, color: item.color),

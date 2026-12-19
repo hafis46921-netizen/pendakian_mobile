@@ -1,5 +1,26 @@
 import 'package:latlong2/latlong.dart';
 
+/// Parsing angka yang aman untuk respons JSON: menerima [num] maupun
+/// [String] (mis. "1000" atau "12.5") dan mengembalikan null jika tidak valid.
+double? parseDouble(dynamic value) {
+  if (value == null) return null;
+  if (value is num) return value.toDouble();
+  if (value is String) return double.tryParse(value.trim());
+  return null;
+}
+
+/// Versi [int] dari [parseDouble].
+int? parseInt(dynamic value) {
+  if (value == null) return null;
+  if (value is int) return value;
+  if (value is num) return value.toInt();
+  if (value is String) {
+    final trimmed = value.trim();
+    return int.tryParse(trimmed) ?? double.tryParse(trimmed)?.toInt();
+  }
+  return null;
+}
+
 /// Konfigurasi tracking dari server.
 class TrackingConfig {
   final int pingIntervalSeconds;
@@ -16,10 +37,9 @@ class TrackingConfig {
     if (json == null) return const TrackingConfig();
     return TrackingConfig(
       pingIntervalSeconds:
-          (json['ping_interval_seconds'] as num?)?.toInt() ?? 20,
-      geofenceRadiusM: (json['geofence_radius_m'] as num?)?.toInt() ?? 1000,
-      maxPointsPerBatch:
-          (json['max_points_per_batch'] as num?)?.toInt() ?? 100,
+          parseInt(json['ping_interval_seconds']) ?? 20,
+      geofenceRadiusM: parseInt(json['geofence_radius_m']) ?? 1000,
+      maxPointsPerBatch: parseInt(json['max_points_per_batch']) ?? 100,
     );
   }
 }
@@ -61,11 +81,11 @@ class TrackingFix {
   factory TrackingFix.fromJson(Map<String, dynamic> json) {
     return TrackingFix(
       clientUuid: json['client_uuid']?.toString() ?? '',
-      latitude: (json['latitude'] as num).toDouble(),
-      longitude: (json['longitude'] as num).toDouble(),
-      accuracy: (json['accuracy'] as num?)?.toDouble(),
-      altitude: (json['altitude'] as num?)?.toDouble(),
-      speed: (json['speed'] as num?)?.toDouble(),
+      latitude: parseDouble(json['latitude']) ?? 0,
+      longitude: parseDouble(json['longitude']) ?? 0,
+      accuracy: parseDouble(json['accuracy']),
+      altitude: parseDouble(json['altitude']),
+      speed: parseDouble(json['speed']),
       recordedAt: DateTime.tryParse(json['recorded_at']?.toString() ?? '') ??
           DateTime.now(),
     );
@@ -111,18 +131,18 @@ class TrackingSessionInfo {
     }
 
     return TrackingSessionInfo(
-      id: (json['id'] as num).toInt(),
+      id: parseInt(json['id']) ?? 0,
       status: json['status']?.toString() ?? 'ended',
       startedAt: parseDate(json['started_at']),
       endedAt: parseDate(json['ended_at']),
-      lastLatitude: (json['last_latitude'] as num?)?.toDouble(),
-      lastLongitude: (json['last_longitude'] as num?)?.toDouble(),
-      lastAccuracy: (json['last_accuracy'] as num?)?.toDouble(),
-      lastAltitude: (json['last_altitude'] as num?)?.toDouble(),
-      lastSpeed: (json['last_speed'] as num?)?.toDouble(),
-      lastBattery: (json['last_battery'] as num?)?.toInt(),
+      lastLatitude: parseDouble(json['last_latitude']),
+      lastLongitude: parseDouble(json['last_longitude']),
+      lastAccuracy: parseDouble(json['last_accuracy']),
+      lastAltitude: parseDouble(json['last_altitude']),
+      lastSpeed: parseDouble(json['last_speed']),
+      lastBattery: parseInt(json['last_battery']),
       lastRecordedAt: parseDate(json['last_recorded_at']),
-      startDistanceM: (json['start_distance_m'] as num?)?.toInt(),
+      startDistanceM: parseInt(json['start_distance_m']),
     );
   }
 }

@@ -71,7 +71,7 @@ class AppShadows {
   AppShadows._();
   static List<BoxShadow> soft(Color color) => [
     BoxShadow(
-      color: color.withOpacity(0.04),
+      color: color.withValues(alpha: 0.04),
       blurRadius: 16,
       offset: const Offset(0, 4),
     ),
@@ -79,7 +79,7 @@ class AppShadows {
 
   static List<BoxShadow> capsule(bool isDark) => [
     BoxShadow(
-      color: Colors.black.withOpacity(isDark ? 0.36 : 0.10),
+      color: Colors.black.withValues(alpha: isDark ? 0.36 : 0.10),
       blurRadius: 26,
       offset: const Offset(0, 12),
     ),
@@ -354,7 +354,7 @@ class AppTheme {
       ),
       chipTheme: ChipThemeData(
         backgroundColor: surfaceMuted,
-        selectedColor: primary.withOpacity(0.12),
+        selectedColor: primary.withValues(alpha: 0.12),
         labelStyle: TextStyle(
           fontFamily: fontFamily,
           fontSize: 13,
@@ -368,11 +368,11 @@ class AppTheme {
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
       ),
       navigationBarTheme: NavigationBarThemeData(
-        backgroundColor: surface.withOpacity(0.96),
+        backgroundColor: surface.withValues(alpha: 0.96),
         elevation: 0,
         height: 72,
         surfaceTintColor: Colors.transparent,
-        indicatorColor: primary.withOpacity(0.12),
+        indicatorColor: primary.withValues(alpha: 0.12),
         labelTextStyle: WidgetStateProperty.resolveWith((states) {
           final selected = states.contains(WidgetState.selected);
           return TextStyle(

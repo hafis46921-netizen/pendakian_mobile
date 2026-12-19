@@ -107,7 +107,7 @@ class TentangAplikasiPage extends StatelessWidget {
             Text(
               '© 2026 SummitGo Indonesia. All Rights Reserved.',
               style: TextStyle(
-                color: textSecondary.withOpacity(0.8),
+                color: textSecondary.withValues(alpha: 0.8),
                 fontSize: 12,
               ),
               textAlign: TextAlign.center,

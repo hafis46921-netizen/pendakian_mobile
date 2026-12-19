@@ -6,11 +6,13 @@ import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../api_config.dart';
 import '../../services/api_client.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
+import 'midtrans_webview_page.dart';
 
 class InvoicePembayaranPage extends StatefulWidget {
   const InvoicePembayaranPage({super.key});
@@ -126,23 +128,79 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
     }
   }
 
+  /// URL pembayaran: prioritaskan `redirect_url` dari API (sesuai environment
+  /// backend), baru fallback ke Snap berbasis token.
+  String? _resolvePaymentUrl(String? snapToken) {
+    final redirectUrl = _bookingData?['redirect_url']?.toString().trim();
+    if (redirectUrl != null && redirectUrl.isNotEmpty) return redirectUrl;
+    final token = snapToken?.trim();
+    if (token == null || token.isEmpty) return null;
+    return '${ApiConfig.midtransSnapBaseUrl}/snap/v2/vtweb/$token';
+  }
+
+  /// Cek status pembayaran ke endpoint yang sudah ada. `true` jika lunas.
+  Future<bool> _isBookingPaid() async {
+    final bookingId = _bookingData?['id'];
+    if (bookingId == null) return false;
+    try {
+      final response = await ApiClient.get(
+        '/user/bookings/$bookingId/payment-status',
+        timeout: const Duration(seconds: 8),
+      );
+      if (response.statusCode != 200) return false;
+      final data = jsonDecode(response.body);
+      if (data is! Map) return false;
+
+      final bookingStatus =
+          data['booking_status']?.toString().toLowerCase() ?? '';
+      final txStatus = data['transaction_status']?.toString().toLowerCase() ?? '';
+      const paidBooking = {
+        'confirmed',
+        'completed',
+        'paid',
+        'success',
+        'settlement',
+        'capture',
+        'lunas',
+      };
+      const paidTx = {'settlement', 'capture', 'success'};
+      return paidBooking.contains(bookingStatus) || paidTx.contains(txStatus);
+    } catch (_) {
+      return false;
+    }
+  }
+
   Future<void> _mulaiPembayaran(String? snapToken) async {
-    if (snapToken == null || snapToken.isEmpty) {
+    final url = _resolvePaymentUrl(snapToken);
+    if (url == null) {
       AppSnackbar.error(context, "Token pembayaran tidak ditemukan");
       return;
     }
 
-    final Uri url = Uri.parse(
-      "https://app.sandbox.midtrans.com/snap/v2/vtweb/$snapToken",
-    );
-
-    try {
-      _hasOpenedPayment = true;
-      await launchUrl(url, mode: LaunchMode.externalApplication);
-    } catch (e) {
-      if (!mounted) return;
-      AppSnackbar.error(context, "Gagal membuka halaman pembayaran: $e");
+    // Web belum didukung WebView native; tetap buka di tab browser.
+    if (kIsWeb) {
+      try {
+        _hasOpenedPayment = true;
+        await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      } catch (e) {
+        if (!mounted) return;
+        AppSnackbar.error(context, "Gagal membuka halaman pembayaran: $e");
+      }
+      return;
     }
+
+    _hasOpenedPayment = true;
+    final paid = await Navigator.of(context).push<bool>(
+      MaterialPageRoute(
+        builder: (_) => MidtransWebviewPage(
+          url: url,
+          checkPaid: _isBookingPaid,
+        ),
+      ),
+    );
+    if (!mounted) return;
+    // Verifikasi ulang ke server agar status di halaman ini ikut diperbarui.
+    await _checkPaymentStatus(showFeedback: paid == true);
   }
 
   String _apiErrorMessage(
@@ -340,7 +398,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
                           height: 44,
                           decoration: BoxDecoration(
                             color: isDark
-                                ? AppColors.primary.withOpacity(0.18)
+                                ? AppColors.primary.withValues(alpha: 0.18)
                                 : AppColors.primaryContainer,
                             borderRadius: BorderRadius.circular(14),
                           ),
@@ -455,17 +513,17 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
                 padding: const EdgeInsets.all(14),
                 decoration: BoxDecoration(
                   color: isSuccess
-                      ? AppColors.success.withOpacity(isDark ? 0.14 : 0.1)
+                      ? AppColors.success.withValues(alpha: isDark ? 0.14 : 0.1)
                       : isFailed
-                          ? AppColors.danger.withOpacity(isDark ? 0.14 : 0.1)
-                          : AppColors.accent.withOpacity(isDark ? 0.14 : 0.1),
+                          ? AppColors.danger.withValues(alpha: isDark ? 0.14 : 0.1)
+                          : AppColors.accent.withValues(alpha: isDark ? 0.14 : 0.1),
                   borderRadius: AppRadius.mdRadius,
                   border: Border.all(
                     color: isSuccess
-                        ? AppColors.success.withOpacity(0.35)
+                        ? AppColors.success.withValues(alpha: 0.35)
                         : isFailed
-                            ? AppColors.danger.withOpacity(0.35)
-                            : AppColors.accent.withOpacity(0.35),
+                            ? AppColors.danger.withValues(alpha: 0.35)
+                            : AppColors.accent.withValues(alpha: 0.35),
                   ),
                 ),
                 child: Row(
@@ -619,7 +677,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
             width: 64,
             height: 64,
             decoration: BoxDecoration(
-              color: Colors.white.withOpacity(0.2),
+              color: Colors.white.withValues(alpha: 0.2),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -644,7 +702,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
             style: TextStyle(
               fontSize: 13,
               height: 1.5,
-              color: Colors.white.withOpacity(0.92),
+              color: Colors.white.withValues(alpha: 0.92),
             ),
           ),
         ],

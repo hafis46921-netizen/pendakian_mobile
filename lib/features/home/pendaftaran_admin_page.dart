@@ -355,7 +355,7 @@ class _PendaftaranAdminGunungPageState
             width: 72,
             height: 72,
             decoration: BoxDecoration(
-              color: AppColors.success.withOpacity(isDark ? 0.16 : 0.1),
+              color: AppColors.success.withValues(alpha: isDark ? 0.16 : 0.1),
               shape: BoxShape.circle,
             ),
             child: const Icon(
@@ -603,7 +603,7 @@ class _PendaftaranAdminGunungPageState
                     width: 40,
                     height: 40,
                     decoration: BoxDecoration(
-                      color: AppColors.primary.withOpacity(
+                      color: AppColors.primary.withValues(alpha: 
                         isDark ? 0.18 : 0.08,
                       ),
                       borderRadius: BorderRadius.circular(12),
@@ -664,7 +664,7 @@ class _PendaftaranAdminGunungPageState
                     width: 36,
                     height: 36,
                     decoration: BoxDecoration(
-                      color: AppColors.info.withOpacity(isDark ? 0.14 : 0.08),
+                      color: AppColors.info.withValues(alpha: isDark ? 0.14 : 0.08),
                       borderRadius: BorderRadius.circular(10),
                     ),
                     child: const Icon(
@@ -759,15 +759,15 @@ class _PendaftaranAdminGunungPageState
   }) {
     final (bg, fg) = switch (tone) {
       BadgeTone.warning => (
-        AppColors.warning.withOpacity(isDark ? 0.14 : 0.1),
+        AppColors.warning.withValues(alpha: isDark ? 0.14 : 0.1),
         isDark ? const Color(0xFFFBBF24) : const Color(0xFFB45309),
       ),
       BadgeTone.success => (
-        AppColors.success.withOpacity(isDark ? 0.14 : 0.1),
+        AppColors.success.withValues(alpha: isDark ? 0.14 : 0.1),
         isDark ? const Color(0xFF4ADE80) : AppColors.success,
       ),
       BadgeTone.danger => (
-        AppColors.danger.withOpacity(isDark ? 0.14 : 0.1),
+        AppColors.danger.withValues(alpha: isDark ? 0.14 : 0.1),
         isDark ? const Color(0xFFF87171) : AppColors.danger,
       ),
       _ => (AppColors.infoSoft, AppColors.info),

@@ -1,4 +1,4 @@
-﻿import 'package:flutter/material.dart';
+import 'package:flutter/material.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../services/catalog_service.dart';
@@ -129,7 +129,7 @@ class _KatalogPeralatanPageState extends State<KatalogPeralatanPage> {
                       width: 54,
                       height: 54,
                       decoration: BoxDecoration(
-                        color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.1),
+                        color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.1),
                         borderRadius: BorderRadius.circular(14),
                       ),
                       child: Icon(
@@ -525,7 +525,7 @@ class _EquipmentCard extends StatelessWidget {
                   child: hasImage
                       ? AppNetworkImage(raw: image, fit: BoxFit.cover)
                       : Container(
-                          color: AppColors.primary.withOpacity(
+                          color: AppColors.primary.withValues(alpha: 
                             isDark ? 0.18 : 0.08,
                           ),
                           child: Icon(
@@ -672,7 +672,7 @@ class _EmptyCatalog extends StatelessWidget {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(isDark ? 0.18 : 0.08),
+                color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.08),
                 shape: BoxShape.circle,
               ),
               child: Icon(

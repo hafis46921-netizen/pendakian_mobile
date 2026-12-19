@@ -77,9 +77,9 @@ class PencarianBasecampPage extends StatelessWidget {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withOpacity(0.15),
-                          Colors.black.withOpacity(0.05),
-                          Colors.black.withOpacity(0.45),
+                          Colors.black.withValues(alpha: 0.15),
+                          Colors.black.withValues(alpha: 0.05),
+                          Colors.black.withValues(alpha: 0.45),
                         ],
                       ),
                     ),
@@ -114,7 +114,7 @@ class PencarianBasecampPage extends StatelessWidget {
                       Text(
                         'Pilih basecamp resmi untuk memulai pendaftaran',
                         style: TextStyle(
-                          color: Colors.white.withOpacity(0.88),
+                          color: Colors.white.withValues(alpha: 0.88),
                           fontSize: 13,
                           fontWeight: FontWeight.w500,
                         ),
@@ -238,7 +238,7 @@ class _CircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withOpacity(0.35),
+      color: Colors.black.withValues(alpha: 0.35),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),

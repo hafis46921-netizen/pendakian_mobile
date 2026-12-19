@@ -71,8 +71,8 @@ class TrackingService extends ChangeNotifier {
   LatLng? get basecampPoint {
     final basecamp = activeBooking?['basecamp'];
     if (basecamp is! Map) return null;
-    final lat = (basecamp['latitude'] as num?)?.toDouble();
-    final lng = (basecamp['longitude'] as num?)?.toDouble();
+    final lat = parseDouble(basecamp['latitude']);
+    final lng = parseDouble(basecamp['longitude']);
     if (lat == null || lng == null) return null;
     return LatLng(lat, lng);
   }

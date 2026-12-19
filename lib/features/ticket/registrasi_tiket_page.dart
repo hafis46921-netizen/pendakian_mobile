@@ -212,9 +212,9 @@ class _RegistrasiTiketPageState extends State<RegistrasiTiketPage> {
                         begin: Alignment.topCenter,
                         end: Alignment.bottomCenter,
                         colors: [
-                          Colors.black.withOpacity(0.2),
-                          Colors.black.withOpacity(0.05),
-                          Colors.black.withOpacity(0.5),
+                          Colors.black.withValues(alpha: 0.2),
+                          Colors.black.withValues(alpha: 0.05),
+                          Colors.black.withValues(alpha: 0.5),
                         ],
                       ),
                     ),
@@ -439,7 +439,7 @@ class _CircleIconButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Material(
-      color: Colors.black.withOpacity(0.35),
+      color: Colors.black.withValues(alpha: 0.35),
       shape: const CircleBorder(),
       child: InkWell(
         customBorder: const CircleBorder(),
@@ -553,7 +553,7 @@ class _DateTile extends StatelessWidget {
               height: 40,
               decoration: BoxDecoration(
                 color: isDark
-                    ? AppColors.primary.withOpacity(0.18)
+                    ? AppColors.primary.withValues(alpha: 0.18)
                     : AppColors.primaryContainer,
                 borderRadius: BorderRadius.circular(12),
               ),

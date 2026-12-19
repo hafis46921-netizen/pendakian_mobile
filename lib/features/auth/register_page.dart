@@ -14,10 +14,10 @@ class RegisterPage extends StatefulWidget {
   const RegisterPage({super.key});
 
   @override
-  _RegisterPageState createState() => _RegisterPageState();
+  RegisterPageState createState() => RegisterPageState();
 }
 
-class _RegisterPageState extends State<RegisterPage> {
+class RegisterPageState extends State<RegisterPage> {
   final TextEditingController namaController = TextEditingController();
   final TextEditingController emailController = TextEditingController();
   final TextEditingController passwordController = TextEditingController();
@@ -266,7 +266,7 @@ class _RegisterPageState extends State<RegisterPage> {
                             height: 76,
                             padding: const EdgeInsets.all(14),
                             decoration: BoxDecoration(
-                              color: AppColors.primary.withOpacity(
+                              color: AppColors.primary.withValues(alpha: 
                                 isDark ? 0.18 : 0.1,
                               ),
                               borderRadius: BorderRadius.circular(22),

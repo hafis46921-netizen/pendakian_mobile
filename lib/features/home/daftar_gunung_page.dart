@@ -394,7 +394,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
         decoration: BoxDecoration(
           color: isDark
               ? AppColors.darkSurfaceMuted
-              : AppColors.primaryContainer.withOpacity(0.45),
+              : AppColors.primaryContainer.withValues(alpha: 0.45),
           borderRadius: AppRadius.mdRadius,
           border: Border.all(
             color: isDark ? AppColors.darkBorder : AppColors.primaryContainer,
@@ -537,7 +537,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                           decoration: BoxDecoration(
                             color: isDark
                                 ? AppColors.darkSurfaceMuted
-                                : AppColors.primaryContainer.withOpacity(0.5),
+                                : AppColors.primaryContainer.withValues(alpha: 0.5),
                             borderRadius: BorderRadius.circular(10),
                           ),
                           child: Icon(
@@ -690,11 +690,11 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
               padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
               decoration: BoxDecoration(
                 color: isDark
-                    ? AppColors.primary.withOpacity(0.18)
+                    ? AppColors.primary.withValues(alpha: 0.18)
                     : AppColors.primaryContainer,
                 borderRadius: BorderRadius.circular(AppRadius.pill),
                 border: Border.all(
-                  color: primary.withOpacity(isDark ? 0.25 : 0.08),
+                  color: primary.withValues(alpha: isDark ? 0.25 : 0.08),
                 ),
               ),
               child: Row(
@@ -718,7 +718,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
                 decoration: BoxDecoration(
                   color: isDark
-                      ? AppColors.accent.withOpacity(0.18)
+                      ? AppColors.accent.withValues(alpha: 0.18)
                       : AppColors.accentSoft,
                   borderRadius: BorderRadius.circular(AppRadius.pill),
                 ),
@@ -763,7 +763,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
               width: 72,
               height: 72,
               decoration: BoxDecoration(
-                color: AppColors.primary.withOpacity(0.08),
+                color: AppColors.primary.withValues(alpha: 0.08),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -787,7 +787,7 @@ class _DaftarGunungPageState extends State<DaftarGunungPage> {
               textAlign: TextAlign.center,
               style: TextStyle(
                 fontSize: 13,
-                color: textSecondary.withOpacity(0.8),
+                color: textSecondary.withValues(alpha: 0.8),
                 height: 1.4,
               ),
             ),

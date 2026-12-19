@@ -45,7 +45,7 @@ class _SplashScreenState extends State<SplashScreen> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final background = isDark ? AppColors.darkBackground : AppColors.primary;
     final foreground = Colors.white;
-    final mutedForeground = Colors.white.withOpacity(0.72);
+    final mutedForeground = Colors.white.withValues(alpha: 0.72);
 
     return Scaffold(
       backgroundColor: background,
@@ -72,7 +72,7 @@ class _SplashScreenState extends State<SplashScreen> {
               height: 220,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: Colors.white.withOpacity(isDark ? 0.04 : 0.08),
+                color: Colors.white.withValues(alpha: isDark ? 0.04 : 0.08),
               ),
             ),
           ),
@@ -84,7 +84,7 @@ class _SplashScreenState extends State<SplashScreen> {
               height: 180,
               decoration: BoxDecoration(
                 shape: BoxShape.circle,
-                color: AppColors.accent.withOpacity(isDark ? 0.08 : 0.12),
+                color: AppColors.accent.withValues(alpha: isDark ? 0.08 : 0.12),
               ),
             ),
           ),
@@ -100,10 +100,10 @@ class _SplashScreenState extends State<SplashScreen> {
                     Container(
                       padding: const EdgeInsets.all(28),
                       decoration: BoxDecoration(
-                        color: Colors.white.withOpacity(isDark ? 0.06 : 0.1),
+                        color: Colors.white.withValues(alpha: isDark ? 0.06 : 0.1),
                         borderRadius: BorderRadius.circular(32),
                         border: Border.all(
-                          color: Colors.white.withOpacity(0.12),
+                          color: Colors.white.withValues(alpha: 0.12),
                         ),
                       ),
                       child: Image.asset(
@@ -145,7 +145,7 @@ class _SplashScreenState extends State<SplashScreen> {
                   Text(
                     'Safe Climbing, Better Experience',
                     style: TextStyle(
-                      color: Colors.white.withOpacity(0.56),
+                      color: Colors.white.withValues(alpha: 0.56),
                       fontSize: 12,
                       fontWeight: FontWeight.w500,
                     ),
