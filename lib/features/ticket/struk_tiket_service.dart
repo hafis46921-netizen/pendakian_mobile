@@ -33,6 +33,13 @@ class StrukTiketService {
   }) async {
     final narrow = size == StrukPaperSize.mm58;
     final rented = _rentedEquipment(booking);
+    final diskon = _parsePrice(booking['diskon']);
+    final kodePromo = _textOr(
+      booking['kode_promo'] ??
+          (booking['promo'] is Map ? booking['promo']['kode_promo'] : null),
+      '',
+    );
+    final subtotal = _parsePrice(booking['total_price']) + diskon;
 
     final baseSize = narrow ? 7.2 : 8.4;
     final smallSize = narrow ? 6.4 : 7.4;
@@ -42,9 +49,11 @@ class StrukTiketService {
     // Tinggi struk menyesuaikan jumlah alat yang disewa agar tidak ada
     // halaman kosong di bagian bawah kertas.
     final fixedHeightMm = narrow ? 140.0 : 152.0;
+    final promoHeightMm = diskon > 0 ? (narrow ? 8.0 : 9.0) : 0.0;
     final perItemMm = narrow ? 4.4 : 4.8;
     final height =
-        (fixedHeightMm + rented.length * perItemMm) * PdfPageFormat.mm;
+        (fixedHeightMm + promoHeightMm + rented.length * perItemMm) *
+        PdfPageFormat.mm;
 
     final kodeBooking = _kodeBooking(booking);
     final status = _statusLabel(booking['status']?.toString());
@@ -177,6 +186,21 @@ class StrukTiketService {
               pw.SizedBox(height: 5),
               _dashedDivider(),
               pw.SizedBox(height: 6),
+              if (diskon > 0) ...[
+                _infoRow(
+                  'Subtotal',
+                  _rupiah(subtotal),
+                  width: labelWidth,
+                  fontSize: baseSize,
+                ),
+                _infoRow(
+                  kodePromo.isEmpty ? 'Potongan promo' : 'Promo $kodePromo',
+                  '- ${_rupiah(diskon)}',
+                  width: labelWidth,
+                  fontSize: baseSize,
+                ),
+                pw.SizedBox(height: 3),
+              ],
               pw.Row(
                 children: [
                   pw.Text(

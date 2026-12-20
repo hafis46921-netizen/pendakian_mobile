@@ -1,15 +1,18 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../services/catalog_service.dart';
+import '../../services/promo_service.dart';
 import '../../services/recommendation_service.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/equipment_category.dart';
 import '../../utils/image_helper.dart';
+import '../../widgets/app_snackbar.dart';
 import '../../widgets/section_header.dart';
 import '../../widgets/status_badge.dart';
 import '../notification/notification_bell.dart';
@@ -29,6 +32,12 @@ class _HomePageState extends State<HomePage> {
   final PageController _pageController = PageController(initialPage: 0);
   int _currentPage = 0;
   Timer? _timer;
+
+  // --- PROMO CAROUSEL ---
+  final PageController _promoPageController = PageController();
+  List<Map<String, dynamic>> _promos = [];
+  int _promoIndex = 0;
+  Timer? _promoTimer;
 
   // --- USER STATES ---
   String name = "Pendaki";
@@ -64,6 +73,7 @@ class _HomePageState extends State<HomePage> {
     getUser().then((_) {
       initFetchSemuaGunung();
     });
+    _fetchPromos();
 
     _timer = Timer.periodic(const Duration(seconds: 3), (Timer timer) {
       if (!mounted) {
@@ -91,9 +101,42 @@ class _HomePageState extends State<HomePage> {
   @override
   void dispose() {
     _timer?.cancel();
+    _promoTimer?.cancel();
     _pageController.dispose();
+    _promoPageController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _fetchPromos() async {
+    final promos = await PromoService.getPromos();
+    if (!mounted || promos.isEmpty) return;
+    setState(() {
+      _promos = promos;
+      _promoIndex = 0;
+    });
+    _startPromoTimer();
+  }
+
+  void _startPromoTimer() {
+    _promoTimer?.cancel();
+    if (_promos.length <= 1) return;
+    _promoTimer = Timer.periodic(const Duration(seconds: 6), (_) {
+      if (!mounted || !_promoPageController.hasClients) return;
+      if (ModalRoute.of(context)?.isCurrent != true) return;
+      final next = (_promoIndex + 1) % _promos.length;
+      _promoPageController.animateToPage(
+        next,
+        duration: const Duration(milliseconds: 350),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  Future<void> _copyPromoCode(String code) async {
+    await Clipboard.setData(ClipboardData(text: code));
+    if (!mounted) return;
+    AppSnackbar.info(context, 'Kode promo $code disalin.');
   }
 
   Future<void> getUser() async {
@@ -287,6 +330,10 @@ class _HomePageState extends State<HomePage> {
               const SizedBox(height: AppSpacing.lg),
               _buildStatusBanner(isDark, textPrimary, textSecondary),
               const SizedBox(height: AppSpacing.xxl),
+              if (_promos.isNotEmpty) ...[
+                _buildPromoSection(isDark),
+                const SizedBox(height: AppSpacing.xxl),
+              ],
               _buildQuickActions(isDark, textPrimary, textSecondary),
               const SizedBox(height: AppSpacing.xxl),
               _buildRentalCategories(isDark, textPrimary, textSecondary),
@@ -1178,6 +1225,238 @@ class _HomePageState extends State<HomePage> {
           ),
         ),
       ),
+    );
+  }
+
+  Widget _buildPromoSection(bool isDark) {
+    return Column(
+      key: const ValueKey('home-promo-section'),
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        const Padding(
+          padding: EdgeInsets.symmetric(horizontal: AppSpacing.page),
+          child: SectionHeader(
+            title: 'Promo untuk pendakianmu',
+            subtitle: 'Penawaran spesial yang sedang berlangsung',
+          ),
+        ),
+        const SizedBox(height: AppSpacing.md),
+        SizedBox(
+          height: 208,
+          child: PageView.builder(
+            controller: _promoPageController,
+            itemCount: _promos.length,
+            onPageChanged: (index) => setState(() => _promoIndex = index),
+            itemBuilder: (context, index) {
+              final promo = _promos[index];
+              final kode = PromoService.kodePromo(promo);
+              final gambar = PromoService.gambar(promo);
+              final berlaku = PromoService.masaBerlaku(promo);
+              final judul = PromoService.judul(promo);
+              final deskripsi = PromoService.deskripsi(promo);
+
+              return Padding(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: AppSpacing.page,
+                ),
+                child: ClipRRect(
+                  borderRadius: AppRadius.lgRadius,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      if (gambar != null)
+                        AppNetworkImage(raw: gambar, fit: BoxFit.cover),
+                      DecoratedBox(
+                        decoration: BoxDecoration(
+                          gradient: LinearGradient(
+                            begin: Alignment.topLeft,
+                            end: Alignment.bottomRight,
+                            colors: [
+                              AppColors.primary.withValues(alpha: 0.96),
+                              AppColors.primary.withValues(alpha: 0.72),
+                              Colors.black.withValues(alpha: 0.55),
+                            ],
+                          ),
+                        ),
+                      ),
+                      Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 10,
+                                vertical: 4,
+                              ),
+                              decoration: BoxDecoration(
+                                color: const Color(0xFFF3E03B),
+                                borderRadius: BorderRadius.circular(999),
+                              ),
+                              child: Text(
+                                PromoService.labelDiskon(promo),
+                                style: const TextStyle(
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w800,
+                                  color: Color(0xFF244275),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            Text(
+                              judul,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 18,
+                                fontWeight: FontWeight.w800,
+                                color: Colors.white,
+                              ),
+                            ),
+                            const SizedBox(height: 4),
+                            Expanded(
+                              child: Text(
+                                deskripsi,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: TextStyle(
+                                  fontSize: 12,
+                                  height: 1.35,
+                                  color: Colors.white.withValues(alpha: 0.88),
+                                ),
+                              ),
+                            ),
+                            if (berlaku != null)
+                              Padding(
+                                padding: const EdgeInsets.only(bottom: 8),
+                                child: Text(
+                                  'Berlaku sampai $berlaku',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    fontWeight: FontWeight.w500,
+                                    color: Colors.white.withValues(alpha: 0.8),
+                                  ),
+                                ),
+                              ),
+                            Row(
+                              children: [
+                                if (kode.isNotEmpty)
+                                  Expanded(
+                                    child: InkWell(
+                                      onTap: () => _copyPromoCode(kode),
+                                      borderRadius: BorderRadius.circular(10),
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 10,
+                                          vertical: 8,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: Colors.white.withValues(
+                                            alpha: 0.14,
+                                          ),
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: Colors.white.withValues(
+                                              alpha: 0.35,
+                                            ),
+                                          ),
+                                        ),
+                                        child: Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            Expanded(
+                                              child: Text(
+                                                kode,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: const TextStyle(
+                                                  fontSize: 12,
+                                                  fontWeight: FontWeight.w800,
+                                                  letterSpacing: 0.8,
+                                                  color: Color(0xFFF3E03B),
+                                                ),
+                                              ),
+                                            ),
+                                            const SizedBox(width: 6),
+                                            const Icon(
+                                              LucideIcons.copy,
+                                              size: 14,
+                                              color: Colors.white,
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                if (kode.isNotEmpty)
+                                  const SizedBox(width: 8),
+                                FilledButton(
+                                  style: FilledButton.styleFrom(
+                                    backgroundColor: Colors.white,
+                                    foregroundColor: const Color(0xFF244275),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 14,
+                                      vertical: 10,
+                                    ),
+                                    minimumSize: Size.zero,
+                                    tapTargetSize:
+                                        MaterialTapTargetSize.shrinkWrap,
+                                  ),
+                                  onPressed: () {
+                                    Navigator.push(
+                                      context,
+                                      MaterialPageRoute(
+                                        builder: (context) =>
+                                            const DaftarGunungPage(),
+                                      ),
+                                    );
+                                  },
+                                  child: const Text(
+                                    'Klaim Promo',
+                                    style: TextStyle(
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+        if (_promos.length > 1) ...[
+          const SizedBox(height: 10),
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(_promos.length, (index) {
+              final active = index == _promoIndex;
+              return AnimatedContainer(
+                duration: const Duration(milliseconds: 200),
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 18 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active
+                      ? AppColors.primary
+                      : (isDark
+                            ? AppColors.darkBorder
+                            : AppColors.border),
+                  borderRadius: BorderRadius.circular(999),
+                ),
+              );
+            }),
+          ),
+        ],
+      ],
     );
   }
 

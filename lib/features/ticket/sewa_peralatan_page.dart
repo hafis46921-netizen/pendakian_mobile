@@ -2,17 +2,27 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
 
 import '../../api_config.dart';
 import '../../services/api_client.dart';
+import '../../services/promo_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_log.dart';
 import '../../utils/image_helper.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
+
+final _promoUpperCaseFormatter = TextInputFormatter.withFunction(
+  (oldValue, newValue) => newValue.copyWith(
+    text: newValue.text.toUpperCase(),
+    selection: newValue.selection,
+    composing: TextRange.empty,
+  ),
+);
 
 class SewaPeralatanPage extends StatefulWidget {
   final Map<String, dynamic> dataTiket;
@@ -33,6 +43,10 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
   final Map<int, int> _cart = {}; // { id_barang : jumlah }
 
   final TextEditingController _promoController = TextEditingController();
+  final FocusNode _promoFocusNode = FocusNode();
+  Map<String, dynamic>? _appliedPromo;
+  bool _promoChecking = false;
+  String? _promoError;
 
   @override
   void initState() {
@@ -42,8 +56,15 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
 
   @override
   void dispose() {
+    _promoFocusNode.dispose();
     _promoController.dispose();
     super.dispose();
+  }
+
+  void _dismissPromoKeyboard() {
+    if (_promoFocusNode.hasFocus) {
+      _promoFocusNode.unfocus();
+    }
   }
 
   Future<void> _fetchPeralatan() async {
@@ -127,6 +148,7 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
   }
 
   Future<void> _submitBooking() async {
+    _dismissPromoKeyboard();
     setState(() => _isSubmitting = true);
 
     try {
@@ -211,10 +233,16 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
           )
           .toList();
 
+      final payPayload = <String, dynamic>{
+        'items': items,
+        if (_appliedPromo != null &&
+            PromoService.kodePromo(_appliedPromo).isNotEmpty)
+          'kode_promo': PromoService.kodePromo(_appliedPromo),
+      };
       final payResponse = await ApiClient.post(
         "/user/bookings/$bookingId/pay",
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'items': items}),
+        body: jsonEncode(payPayload),
       );
 
       if (!mounted) return;
@@ -340,6 +368,72 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
     return "Rp $hasil";
   }
 
+  int get _diskonPromo =>
+      _appliedPromo == null ? 0 : PromoService.hitungDiskon(_appliedPromo, _totalRental);
+
+  int get _grandTotal {
+    final total = _totalRental - _diskonPromo;
+    return total < 0 ? 0 : total;
+  }
+
+  Future<void> _applyPromo() async {
+    final kode = _promoController.text.trim().toUpperCase();
+    if (kode.isEmpty) {
+      setState(() => _promoError = 'Masukkan kode promo terlebih dahulu.');
+      return;
+    }
+
+    setState(() {
+      _promoChecking = true;
+      _promoError = null;
+    });
+
+    try {
+      final result = await PromoService.validatePromo(
+        kodePromo: kode,
+        subtotal: _totalRental,
+      );
+      if (!mounted) return;
+      final kodeTampil = result.kodePromo.isNotEmpty
+          ? result.kodePromo
+          : kode;
+      if (_promoController.text != kodeTampil) {
+        _promoController.value = TextEditingValue(
+          text: kodeTampil,
+          selection: TextSelection.collapsed(offset: kodeTampil.length),
+        );
+      }
+      _dismissPromoKeyboard();
+      setState(() {
+        _appliedPromo = result.promo;
+        _promoChecking = false;
+      });
+    } on PromoException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _appliedPromo = null;
+        _promoError = e.message;
+        _promoChecking = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      AppLog.e('Validasi promo gagal', e);
+      setState(() {
+        _appliedPromo = null;
+        _promoError = 'Kode promo tidak valid.';
+        _promoChecking = false;
+      });
+    }
+  }
+
+  void _removePromo() {
+    _promoController.clear();
+    setState(() {
+      _appliedPromo = null;
+      _promoError = null;
+    });
+  }
+
   void _tambahItem(int id, int stock) {
     setState(() {
       int currentQty = _cart[id] ?? 0;
@@ -386,7 +480,10 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                       foregroundColor: Colors.white,
                       leading: IconButton(
                         icon: const Icon(LucideIcons.arrowLeft),
-                        onPressed: () => Navigator.pop(context),
+                        onPressed: () {
+                          _dismissPromoKeyboard();
+                          Navigator.pop(context);
+                        },
                       ),
                       title: const Text(
                         'Sewa peralatan',
@@ -578,19 +675,106 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                                 ),
                               ),
                               const SizedBox(height: 8),
-                              TextField(
-                                controller: _promoController,
-                                decoration: const InputDecoration(
-                                  hintText: 'Masukkan kode promo (opsional)',
-                                  prefixIcon: Icon(LucideIcons.tag, size: 20),
-                                ),
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    child: TextField(
+                                      controller: _promoController,
+                                      focusNode: _promoFocusNode,
+                                      textCapitalization:
+                                          TextCapitalization.characters,
+                                      inputFormatters: [
+                                        _promoUpperCaseFormatter,
+                                      ],
+                                      onTapOutside: (_) =>
+                                          _dismissPromoKeyboard(),
+                                      onChanged: (_) {
+                                        if (_promoError != null) {
+                                          setState(() => _promoError = null);
+                                        }
+                                      },
+                                      onSubmitted: (_) {
+                                        if (_appliedPromo == null &&
+                                            !_promoChecking) {
+                                          _applyPromo();
+                                        }
+                                      },
+                                      decoration: const InputDecoration(
+                                        hintText:
+                                            'Masukkan kode promo (opsional)',
+                                        prefixIcon: Icon(
+                                          LucideIcons.tag,
+                                          size: 20,
+                                        ),
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  FilledButton(
+                                    key: const ValueKey('sewa-promo-action'),
+                                    onPressed: _promoChecking
+                                        ? null
+                                        : (_appliedPromo != null
+                                              ? _removePromo
+                                              : _applyPromo),
+                                    child: _promoChecking
+                                        ? const SizedBox(
+                                            width: 16,
+                                            height: 16,
+                                            child: CircularProgressIndicator(
+                                              strokeWidth: 2,
+                                            ),
+                                          )
+                                        : Text(
+                                            _appliedPromo != null
+                                                ? 'Hapus'
+                                                : 'Terapkan',
+                                          ),
+                                  ),
+                                ],
+                              ),
+                              SizedBox(
+                                height:
+                                    (_appliedPromo != null ||
+                                        _promoError != null)
+                                    ? 22
+                                    : 0,
+                                child: _appliedPromo != null
+                                    ? Text(
+                                        key: const ValueKey(
+                                          'sewa-promo-success',
+                                        ),
+                                        'Promo ${PromoService.kodePromo(_appliedPromo)} berhasil diterapkan.',
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? const Color(0xFF6EE7B7)
+                                              : AppColors.success,
+                                        ),
+                                      )
+                                    : _promoError != null
+                                    ? Text(
+                                        key: const ValueKey('sewa-promo-error'),
+                                        _promoError!,
+                                        maxLines: 2,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: const TextStyle(
+                                          fontSize: 12,
+                                          color: AppColors.danger,
+                                        ),
+                                      )
+                                    : null,
                               ),
                             ],
                           ),
                         ),
                       ),
                     ),
-                    const SliverToBoxAdapter(child: SizedBox(height: 140)),
+                    const SliverToBoxAdapter(child: SizedBox(height: 170)),
                   ],
                 ),
                 Positioned(
@@ -640,9 +824,31 @@ class _SewaPeralatanPageState extends State<SewaPeralatanPage> {
                                       : AppColors.textSecondary,
                                 ),
                               ),
+                              SizedBox(
+                                height: _diskonPromo > 0 ? 18 : 0,
+                                child: _diskonPromo > 0
+                                    ? Text(
+                                        key: const ValueKey(
+                                          'sewa-promo-diskon',
+                                        ),
+                                        'Potongan promo (${PromoService.kodePromo(_appliedPromo)}): '
+                                        '-${_formatRupiah(_diskonPromo)}',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: TextStyle(
+                                          fontSize: 12,
+                                          fontWeight: FontWeight.w600,
+                                          color: isDark
+                                              ? const Color(0xFF6EE7B7)
+                                              : AppColors.success,
+                                        ),
+                                      )
+                                    : null,
+                              ),
                               const SizedBox(height: 2),
                               Text(
-                                _formatRupiah(_totalRental),
+                                key: const ValueKey('sewa-grand-total'),
+                                _formatRupiah(_grandTotal),
                                 style: TextStyle(
                                   fontSize: 20,
                                   fontWeight: FontWeight.w800,

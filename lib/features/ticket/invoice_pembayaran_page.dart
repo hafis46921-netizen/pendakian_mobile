@@ -2,17 +2,27 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
 import 'package:lucide_icons/lucide_icons.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../api_config.dart';
 import '../../services/api_client.dart';
+import '../../services/promo_service.dart';
 import '../../theme/app_theme.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/status_badge.dart';
 import 'midtrans_webview_page.dart';
+
+final _invoicePromoUpperCaseFormatter = TextInputFormatter.withFunction(
+  (oldValue, newValue) => newValue.copyWith(
+    text: newValue.text.toUpperCase(),
+    selection: newValue.selection,
+    composing: TextRange.empty,
+  ),
+);
 
 class InvoicePembayaranPage extends StatefulWidget {
   const InvoicePembayaranPage({super.key});
@@ -29,6 +39,12 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
   bool _argsLoaded = false;
   bool _hasOpenedPayment = false;
 
+  final TextEditingController _promoController = TextEditingController();
+  final FocusNode _promoFocusNode = FocusNode();
+  Map<String, dynamic>? _appliedPromo;
+  bool _promoChecking = false;
+  String? _promoError;
+
   @override
   void initState() {
     super.initState();
@@ -38,7 +54,15 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
   @override
   void dispose() {
     WidgetsBinding.instance.removeObserver(this);
+    _promoFocusNode.dispose();
+    _promoController.dispose();
     super.dispose();
+  }
+
+  void _dismissPromoKeyboard() {
+    if (_promoFocusNode.hasFocus) {
+      _promoFocusNode.unfocus();
+    }
   }
 
   @override
@@ -217,6 +241,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
   }
 
   Future<void> _buatPembayaran() async {
+    _dismissPromoKeyboard();
     final bookingId = _bookingData?['id'];
     if (bookingId == null) {
       AppSnackbar.error(context, 'ID booking tidak ditemukan.');
@@ -233,10 +258,18 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
               .toList()
           : <Map<String, dynamic>>[];
 
+      final kodePromo = _appliedPromo == null
+          ? ''
+          : PromoService.kodePromo(_appliedPromo);
+      final payPayload = <String, dynamic>{
+        'items': items,
+        if (kodePromo.isNotEmpty) 'kode_promo': kodePromo,
+      };
+
       final response = await ApiClient.post(
         '/user/bookings/$bookingId/pay',
         headers: {'Content-Type': 'application/json'},
-        body: jsonEncode({'items': items}),
+        body: jsonEncode(payPayload),
       );
 
       if (!mounted) return;
@@ -254,8 +287,28 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
           merged['redirect_url'] = payData['redirect_url'];
         }
 
+        if (kodePromo.isNotEmpty) {
+          final oldTotal = _toInt(_bookingData?['total_price']);
+          final oldDiskon = _toInt(_bookingData?['diskon']);
+          final subtotalDasar = oldTotal + oldDiskon;
+          final diskonBaru = PromoService.hitungDiskon(
+            _appliedPromo,
+            subtotalDasar,
+          );
+          merged['diskon'] = diskonBaru;
+          if ((merged['kode_promo']?.toString() ?? '').isEmpty) {
+            merged['kode_promo'] = kodePromo;
+          }
+          merged['total_price'] = (subtotalDasar - diskonBaru).clamp(
+            0,
+            subtotalDasar,
+          );
+        }
+
         setState(() {
           _bookingData = merged;
+          _appliedPromo = null;
+          _promoError = null;
           _isCreatingPayment = false;
         });
 
@@ -272,6 +325,71 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
       setState(() => _isCreatingPayment = false);
       AppSnackbar.error(context, 'Gagal membuat pembayaran: $e');
     }
+  }
+
+  int _toInt(dynamic value) {
+    if (value is num) return value.toInt();
+    if (value == null) return 0;
+    return int.tryParse(value.toString()) ??
+        double.tryParse(value.toString())?.toInt() ??
+        0;
+  }
+
+  Future<void> _applyPromo(int subtotalDasar) async {
+    final kode = _promoController.text.trim().toUpperCase();
+    if (kode.isEmpty) {
+      setState(() => _promoError = 'Masukkan kode promo terlebih dahulu.');
+      return;
+    }
+
+    setState(() {
+      _promoChecking = true;
+      _promoError = null;
+    });
+
+    try {
+      final result = await PromoService.validatePromo(
+        kodePromo: kode,
+        subtotal: subtotalDasar,
+      );
+      if (!mounted) return;
+      final kodeTampil = result.kodePromo.isNotEmpty
+          ? result.kodePromo
+          : kode;
+      if (_promoController.text != kodeTampil) {
+        _promoController.value = TextEditingValue(
+          text: kodeTampil,
+          selection: TextSelection.collapsed(offset: kodeTampil.length),
+        );
+      }
+      _dismissPromoKeyboard();
+      setState(() {
+        _appliedPromo = result.promo;
+        _promoChecking = false;
+      });
+    } on PromoException catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _appliedPromo = null;
+        _promoError = e.message;
+        _promoChecking = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _appliedPromo = null;
+        _promoError = 'Kode promo tidak valid.';
+        _promoChecking = false;
+      });
+    }
+  }
+
+  void _removePromo() {
+    _promoController.clear();
+    setState(() {
+      _appliedPromo = null;
+      _promoError = null;
+    });
   }
 
   String _formatRupiah(int nominal) {
@@ -363,6 +481,24 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
     final bool canCreatePayment =
         !hasSnapToken && normalizedStatus == 'pending' && bookingId != null;
 
+    final int existingDiskon = _toInt(bookingData['diskon']);
+    final String existingKode =
+        bookingData['kode_promo']?.toString() ??
+        (bookingData['promo'] is Map
+            ? bookingData['promo']['kode_promo']?.toString() ?? ''
+            : '');
+    final int subtotalDasar = totalPrice + existingDiskon;
+    final int diskonBaru = _appliedPromo == null
+        ? 0
+        : PromoService.hitungDiskon(_appliedPromo, subtotalDasar);
+    final int grandTotal = _appliedPromo != null
+        ? (subtotalDasar - diskonBaru).clamp(0, subtotalDasar)
+        : totalPrice;
+    final int diskonTampil = _appliedPromo != null ? diskonBaru : existingDiskon;
+    final String kodeTampil = _appliedPromo != null
+        ? PromoService.kodePromo(_appliedPromo)
+        : existingKode;
+
     return Scaffold(
       backgroundColor: isDark ? AppColors.darkBackground : AppColors.background,
       appBar: AppBar(
@@ -425,7 +561,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
                               ),
                               const SizedBox(height: 2),
                               Text(
-                                _formatRupiah(totalPrice),
+                                _formatRupiah(grandTotal),
                                 style: TextStyle(
                                   fontSize: 28,
                                   fontWeight: FontWeight.w800,
@@ -505,7 +641,31 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
                       label: 'Cakupan',
                       value: 'Tiket pendakian + sewa alat',
                     ),
+                    Padding(
+                      padding: EdgeInsets.only(top: diskonTampil > 0 ? 10 : 0),
+                      child: Visibility(
+                        visible: diskonTampil > 0,
+                        child: _InfoRow(
+                          key: const ValueKey('invoice-diskon-row'),
+                          isDark: isDark,
+                          label: kodeTampil.isEmpty
+                              ? 'Potongan promo'
+                              : 'Potongan promo ($kodeTampil)',
+                          value: '-${_formatRupiah(diskonTampil)}',
+                        ),
+                      ),
+                    ),
                   ],
+                ),
+              ),
+              Visibility(
+                visible: canCreatePayment,
+                child: Padding(
+                  padding: const EdgeInsets.only(top: 16),
+                  child: KeyedSubtree(
+                    key: const ValueKey('invoice-promo-card'),
+                    child: _buildPromoCard(isDark, subtotalDasar),
+                  ),
                 ),
               ),
               const SizedBox(height: 16),
@@ -657,6 +817,109 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
     );
   }
 
+  Widget _buildPromoCard(bool isDark, int subtotalDasar) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: isDark ? AppColors.darkSurface : AppColors.surface,
+        borderRadius: AppRadius.lgRadius,
+        border: Border.all(
+          color: isDark ? AppColors.darkBorder : AppColors.border,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            'Kode promo',
+            style: TextStyle(
+              fontSize: 13,
+              fontWeight: FontWeight.w600,
+              color: isDark
+                  ? AppColors.darkTextSecondary
+                  : AppColors.textSecondary,
+            ),
+          ),
+          const SizedBox(height: 8),
+          Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Expanded(
+                child: TextField(
+                  controller: _promoController,
+                  focusNode: _promoFocusNode,
+                  textCapitalization: TextCapitalization.characters,
+                  inputFormatters: [_invoicePromoUpperCaseFormatter],
+                  onTapOutside: (_) => _dismissPromoKeyboard(),
+                  onChanged: (_) {
+                    if (_promoError != null) {
+                      setState(() => _promoError = null);
+                    }
+                  },
+                  onSubmitted: (_) {
+                    if (_appliedPromo == null && !_promoChecking) {
+                      _applyPromo(subtotalDasar);
+                    }
+                  },
+                  decoration: const InputDecoration(
+                    hintText: 'Masukkan kode promo (opsional)',
+                    prefixIcon: Icon(LucideIcons.tag, size: 20),
+                  ),
+                ),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('invoice-promo-action'),
+                onPressed: _promoChecking
+                    ? null
+                    : (_appliedPromo != null
+                          ? _removePromo
+                          : () => _applyPromo(subtotalDasar)),
+                child: _promoChecking
+                    ? const SizedBox(
+                        width: 16,
+                        height: 16,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      )
+                    : Text(_appliedPromo != null ? 'Hapus' : 'Terapkan'),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: (_appliedPromo != null || _promoError != null) ? 22 : 0,
+            child: _appliedPromo != null
+                ? Text(
+                    key: const ValueKey('invoice-promo-success'),
+                    'Promo ${PromoService.kodePromo(_appliedPromo)} berhasil diterapkan.',
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w600,
+                      color: isDark
+                          ? const Color(0xFF6EE7B7)
+                          : AppColors.success,
+                    ),
+                  )
+                : _promoError != null
+                ? Text(
+                    key: const ValueKey('invoice-promo-error'),
+                    _promoError!,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.danger,
+                    ),
+                  )
+                : null,
+          ),
+        ],
+      ),
+    );
+  }
+
   Widget _buildSuccessBanner(bool isDark, int totalPrice) {
     return Container(
       width: double.infinity,
@@ -713,6 +976,7 @@ class _InvoicePembayaranPageState extends State<InvoicePembayaranPage>
 
 class _InfoRow extends StatelessWidget {
   const _InfoRow({
+    super.key,
     required this.isDark,
     required this.label,
     required this.value,

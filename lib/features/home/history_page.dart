@@ -142,6 +142,11 @@ class _HistoryPageState extends State<HistoryPage> {
               'basecamp_id': item['basecamp_id'],
               'rented_equipment': rented,
               'pending_items': item['pending_items'],
+              'diskon':
+                  double.tryParse((item['diskon'] ?? 0).toString())?.toInt() ??
+                  0,
+              'kode_promo': item['kode_promo'],
+              'promo': item['promo'],
             };
           }).toList();
 
@@ -280,6 +285,13 @@ class _HistoryPageState extends State<HistoryPage> {
     final status = booking['status']?.toString();
     final bisaDikelola = _bisaDikelola(booking);
     final rented = _rentedEquipment(booking);
+    final diskonBooking =
+        double.tryParse((booking['diskon'] ?? 0).toString())?.toInt() ?? 0;
+    final kodePromoBooking =
+        booking['kode_promo']?.toString() ??
+        (booking['promo'] is Map
+            ? booking['promo']['kode_promo']?.toString() ?? ''
+            : '');
     final tanggalNaik = booking['date']?.toString() ?? '-';
     final tanggalTurun = booking['tanggal_turun']?.toString();
     final jadwal =
@@ -429,6 +441,21 @@ class _HistoryPageState extends State<HistoryPage> {
                                 isDark,
                               ),
                               const SizedBox(height: 10),
+                              if (diskonBooking > 0) ...[
+                                KeyedSubtree(
+                                  key: const ValueKey('history-promo-diskon-row'),
+                                  child: _ticketInfoRow(
+                                    kodePromoBooking.isEmpty
+                                        ? 'Potongan promo'
+                                        : 'Potongan promo ($kodePromoBooking)',
+                                    '- Rp $diskonBooking',
+                                    isDark,
+                                    valueColor: AppColors.success,
+                                    valueBold: true,
+                                  ),
+                                ),
+                                const SizedBox(height: 10),
+                              ],
                               _ticketInfoRow(
                                 'Total pembayaran',
                                 'Rp ${booking['total_price']}',
@@ -1897,13 +1924,37 @@ class _HistoryPageState extends State<HistoryPage> {
                 ),
                 const SizedBox(height: 10),
                 if (isPemesananTab)
-                  Text(
-                    'Rp ${currentBooking['total_price']}',
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w800,
-                      fontSize: 15,
-                      color: AppColors.success,
-                    ),
+                  Column(
+                    key: const ValueKey('history-list-total'),
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        'Rp ${currentBooking['total_price']}',
+                        style: const TextStyle(
+                          fontWeight: FontWeight.w800,
+                          fontSize: 15,
+                          color: AppColors.success,
+                        ),
+                      ),
+                      if ((double.tryParse(
+                                (currentBooking['diskon'] ?? 0).toString(),
+                              )?.toInt() ??
+                              0) >
+                          0)
+                        Text(
+                          key: const ValueKey('history-list-savings'),
+                          'Hemat Rp ${currentBooking['diskon']}'
+                          '${(currentBooking['kode_promo']?.toString() ?? '')
+                                  .isNotEmpty
+                              ? ' • ${currentBooking['kode_promo']}'
+                              : ''}',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: textSecondary,
+                          ),
+                        ),
+                    ],
                   )
                 else
                   StatusBadge(
