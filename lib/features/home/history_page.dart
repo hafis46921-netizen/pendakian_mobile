@@ -101,7 +101,12 @@ class _HistoryPageState extends State<HistoryPage> {
             int parsedPrice =
                 double.tryParse(rawPrice.toString())?.toInt() ?? 0;
 
+            // API mengirim daftar sewa di `detail_sewa` dengan nama alat
+            // bersarang di `peralatan.nama_alat`. Key lain dipertahankan
+            // sebagai fallback agar tetap kompatibel dengan respons lama.
             final rentedRaw =
+                item['detail_sewa'] ??
+                item['detailSewa'] ??
                 item['alat_sewa'] ??
                 item['rented_equipments'] ??
                 item['rented_items'] ??
@@ -109,13 +114,23 @@ class _HistoryPageState extends State<HistoryPage> {
                 item['items'] ??
                 [];
             final rented = rentedRaw is List
-                ? rentedRaw
-                      .map(
-                        (e) => e is Map
-                            ? Map<String, dynamic>.from(e)
-                            : {'nama': e.toString()},
-                      )
-                      .toList()
+                ? rentedRaw.map((e) {
+                    if (e is! Map) return {'nama': e.toString()};
+                    final map = Map<String, dynamic>.from(e);
+                    final peralatan = map['peralatan'];
+                    if (peralatan is Map) {
+                      final alat = Map<String, dynamic>.from(peralatan);
+                      final nama =
+                          alat['nama_alat'] ?? alat['nama'] ?? alat['name'];
+                      if (nama != null) map['nama'] ??= nama;
+                      map['harga_sewa'] ??= alat['harga_sewa'];
+                    }
+                    final namaAlat = map['nama_alat'] ?? map['nama'];
+                    if (namaAlat != null) map['nama'] ??= namaAlat;
+                    final qty = map['jumlah'] ?? map['quantity'] ?? map['qty'];
+                    if (qty != null) map['qty'] ??= qty;
+                    return map;
+                  }).toList()
                 : <Map<String, dynamic>>[];
 
             return {
@@ -259,17 +274,41 @@ class _HistoryPageState extends State<HistoryPage> {
   }
 
   String _equipmentName(Map<String, dynamic> item) {
+    final peralatan = item['peralatan'];
+    final nested = peralatan is Map
+        ? Map<String, dynamic>.from(peralatan)
+        : const <String, dynamic>{};
     return (item['nama'] ??
+            item['nama_alat'] ??
             item['name'] ??
             item['equipment_name'] ??
             item['alat'] ??
+            nested['nama_alat'] ??
+            nested['nama'] ??
+            nested['name'] ??
             'Alat')
         .toString();
   }
 
   String _equipmentQty(Map<String, dynamic> item) {
-    final qty = item['qty'] ?? item['jumlah'] ?? item['quantity'] ?? 1;
+    final qty =
+        item['qty'] ?? item['jumlah'] ?? item['quantity'] ?? item['jml'] ?? 1;
     return qty.toString();
+  }
+
+  int _equipmentSubtotal(Map<String, dynamic> item) {
+    final rawSubtotal = item['subtotal'] ?? item['harga_total'];
+    final subtotal = double.tryParse(rawSubtotal?.toString() ?? '');
+    if (subtotal != null) return subtotal.toInt();
+
+    final rawPrice =
+        item['harga_satuan'] ??
+        item['harga_sewa'] ??
+        item['harga'] ??
+        item['price'];
+    final price = double.tryParse(rawPrice?.toString() ?? '')?.toInt() ?? 0;
+    final qty = double.tryParse(_equipmentQty(item))?.toInt() ?? 0;
+    return price * qty;
   }
 
   // Fungsi Menampilkan Tiket Detail/Struk Digital untuk Bukti
@@ -701,13 +740,34 @@ class _HistoryPageState extends State<HistoryPage> {
                     ),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        _equipmentName(item),
-                        style: TextStyle(
-                          fontSize: 13,
-                          color: textPrimary,
-                          fontWeight: FontWeight.w500,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            _equipmentName(item),
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: textPrimary,
+                              fontWeight: FontWeight.w500,
+                            ),
+                          ),
+                          Builder(
+                            builder: (context) {
+                              final subtotal = _equipmentSubtotal(item);
+                              if (subtotal <= 0) return const SizedBox.shrink();
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 2),
+                                child: Text(
+                                  'Rp $subtotal',
+                                  style: TextStyle(
+                                    fontSize: 11,
+                                    color: textSecondary,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ],
                       ),
                     ),
                     Text(
@@ -1399,9 +1459,7 @@ class _HistoryPageState extends State<HistoryPage> {
                         width: 34,
                         height: 34,
                         decoration: BoxDecoration(
-                          color: AppColors.primary.withValues(alpha: 
-                            isDark ? 0.18 : 0.08,
-                          ),
+                          color: AppColors.primary.withValues(alpha: isDark ? 0.18 : 0.08),
                           borderRadius: BorderRadius.circular(10),
                         ),
                         child: Icon(

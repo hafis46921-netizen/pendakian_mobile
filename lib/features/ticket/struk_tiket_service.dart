@@ -405,23 +405,55 @@ class StrukTiketService {
   static List<Map<String, dynamic>> _rentedEquipment(
     Map<String, dynamic> booking,
   ) {
-    final raw = booking['rented_equipment'];
+    final raw =
+        booking['detail_sewa'] ??
+        booking['detailSewa'] ??
+        booking['rented_equipment'] ??
+        booking['rented_equipments'] ??
+        booking['alat_sewa'] ??
+        booking['rented_items'] ??
+        booking['equipment'] ??
+        booking['items'];
     if (raw is! List) return const [];
-    return raw
-        .whereType<Map>()
-        .map((e) => Map<String, dynamic>.from(e))
-        .toList();
+    return raw.whereType<Map>().map((e) {
+      final map = Map<String, dynamic>.from(e);
+      final peralatan = map['peralatan'];
+      if (peralatan is Map) {
+        final alat = Map<String, dynamic>.from(peralatan);
+        final nama = alat['nama_alat'] ?? alat['nama'] ?? alat['name'];
+        if (nama != null) map['nama'] ??= nama;
+      }
+      final namaAlat = map['nama_alat'] ?? map['nama'];
+      if (namaAlat != null) map['nama'] ??= namaAlat;
+      final qty = map['jumlah'] ?? map['quantity'] ?? map['qty'];
+      if (qty != null) map['qty'] ??= qty;
+      return map;
+    }).toList();
   }
 
   static String _equipmentName(Map<String, dynamic> item) {
+    final peralatan = item['peralatan'];
+    final nested = peralatan is Map
+        ? Map<String, dynamic>.from(peralatan)
+        : const <String, dynamic>{};
     return _textOr(
-      item['nama'] ?? item['name'] ?? item['equipment_name'] ?? item['alat'],
+      item['nama'] ??
+          item['nama_alat'] ??
+          item['name'] ??
+          item['equipment_name'] ??
+          item['alat'] ??
+          nested['nama_alat'] ??
+          nested['nama'] ??
+          nested['name'],
       'Alat',
     );
   }
 
   static String _equipmentQty(Map<String, dynamic> item) {
-    return _textOr(item['qty'] ?? item['jumlah'] ?? item['quantity'], '1');
+    return _textOr(
+      item['qty'] ?? item['jumlah'] ?? item['quantity'] ?? item['jml'],
+      '1',
+    );
   }
 
   static String _textOr(dynamic value, String fallback) {
