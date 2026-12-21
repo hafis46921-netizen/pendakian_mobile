@@ -35,6 +35,26 @@ jobs:
         run: flutter analyze
         continue-on-error: true
 
+      # APK release harus ditandatangani keystore tetap. Kalau tidak, runner
+      # membuat debug keystore baru tiap run -> SHA-1 berubah -> Google
+      # Sign-In gagal dengan error 10 (DEVELOPER_ERROR).
+      - name: Configure release signing
+        if: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+        run: |
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > android/app/release-keystore.jks
+          cat > android/key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=${ANDROID_KEY_ALIAS:-summitgo}
+          storeFile=release-keystore.jks
+          EOF
+          echo "Release keystore configured."
+
       - name: Build APK
         run: flutter build apk --release
 

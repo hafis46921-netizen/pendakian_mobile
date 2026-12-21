@@ -3,10 +3,12 @@ import 'dart:convert';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
 import '../../services/api_client.dart';
 import '../../services/app_check_service.dart';
+import '../../services/profile_service.dart';
 import '../../services/session_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_log.dart';
@@ -40,9 +42,14 @@ class LoginPageState extends State<LoginPage> {
       (defaultTargetPlatform == TargetPlatform.android ||
           defaultTargetPlatform == TargetPlatform.iOS);
 
+  static const String _googleWebClientId =
+      '150860744573-obqkarhhii5fj85q7tmq94i7gg4748gt.apps.googleusercontent.com';
+
   final GoogleSignIn _googleSignIn = GoogleSignIn(
-    clientId:
-        '150860744573-obqkarhhii5fj85q7tmq94i7gg4748gt.apps.googleusercontent.com',
+    // Di Android `serverClientId` dipakai untuk meminta ID Token.
+    // `clientId` disediakan untuk platform yang membutuhkannya (iOS/web).
+    clientId: _googleWebClientId,
+    serverClientId: _googleWebClientId,
     scopes: ['email', 'profile'],
   );
 
@@ -107,8 +114,11 @@ class LoginPageState extends State<LoginPage> {
         await SessionService.saveProfile(
           name: data['user']?['name']?.toString(),
           email: data['user']?['email']?.toString(),
-          role: data['role']?.toString(),
+          role: data['user']?['role']?.toString() ?? data['role']?.toString(),
         );
+
+        // Lengkapi cache lokal (telepon, alamat, foto) dari server.
+        unawaited(ProfileService.syncFromServer());
 
         unawaited(NotificationCenter.instance.syncDeviceToken());
 
@@ -138,13 +148,11 @@ class LoginPageState extends State<LoginPage> {
       else {
         throw Exception(data['message'] ?? "Gagal autentikasi via backend.");
       }
-    } catch (e) {
+    } catch (e, st) {
       AppLog.e('Google Sign-In gagal', e);
+      AppLog.d('Detail Google Sign-In: $st');
       if (!mounted) return;
-      AppSnackbar.error(
-        context,
-        "Google Sign-In Gagal: ${e.toString().replaceAll('Exception: ', '')}",
-      );
+      AppSnackbar.error(context, _googleErrorMessage(e));
     } finally {
       if (mounted) {
         setState(() {
@@ -152,6 +160,35 @@ class LoginPageState extends State<LoginPage> {
         });
       }
     }
+  }
+
+  /// Pesan ramah untuk error Google Sign-In.
+  ///
+  /// `sign_in_failed` dengan kode 10 (DEVELOPER_ERROR) berarti SHA-1 keystore
+  /// APK yang terpasang belum terdaftar di OAuth client Android Google Cloud.
+  String _googleErrorMessage(Object error) {
+    if (error is PlatformException) {
+      switch (error.code) {
+        case 'network_error':
+          return 'Tidak ada koneksi internet. Periksa jaringan lalu coba lagi.';
+        case 'sign_in_canceled':
+          return 'Login Google dibatalkan.';
+        case 'sign_in_failed':
+          final detail = error.message ?? '';
+          if (detail.contains(':10:') || detail.contains(':10')) {
+            AppLog.e(
+              'Google Sign-In DEVELOPER_ERROR (10): SHA-1 APK ini belum '
+              'terdaftar di OAuth client Android Google Cloud.',
+              detail,
+            );
+            return 'Login Google belum tersedia untuk versi aplikasi ini. '
+                'Gunakan email & password, atau hubungi admin.';
+          }
+          return 'Login Google gagal. Coba lagi atau masuk dengan email & password.';
+      }
+    }
+    final text = error.toString().replaceAll('Exception: ', '');
+    return 'Google Sign-In Gagal: $text';
   }
 
   // Fungsi pembantu untuk mengarahkan ke halaman register dengan membawa argumen
@@ -221,8 +258,11 @@ class LoginPageState extends State<LoginPage> {
           await SessionService.saveProfile(
             name: data['user']?['name']?.toString(),
             email: data['user']?['email']?.toString(),
-            role: data['role']?.toString(),
+            role: data['user']?['role']?.toString() ?? data['role']?.toString(),
           );
+
+          // Lengkapi cache lokal (telepon, alamat, foto) dari server.
+          unawaited(ProfileService.syncFromServer());
 
           unawaited(NotificationCenter.instance.syncDeviceToken());
         } catch (e) {
@@ -310,8 +350,8 @@ class LoginPageState extends State<LoginPage> {
                               height: 76,
                               padding: const EdgeInsets.all(14),
                               decoration: BoxDecoration(
-                                color: AppColors.primary.withValues(alpha: 
-                                  isDark ? 0.18 : 0.1,
+                                color: AppColors.primary.withValues(
+                                  alpha: isDark ? 0.18 : 0.1,
                                 ),
                                 borderRadius: BorderRadius.circular(22),
                               ),

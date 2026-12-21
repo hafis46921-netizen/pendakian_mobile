@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../services/profile_service.dart';
 import '../../services/session_service.dart';
 import '../../services/ticket_cache.dart';
 import '../../theme/app_theme.dart';
@@ -29,27 +30,56 @@ class _ProfilePageState extends State<ProfilePage> {
   @override
   void initState() {
     super.initState();
+    ProfileService.revision.addListener(_onProfileRevision);
     getUser();
   }
 
-  Future<void> getUser() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
-    final hasSession = await SessionService.hasSession();
+  @override
+  void dispose() {
+    ProfileService.revision.removeListener(_onProfileRevision);
+    super.dispose();
+  }
 
+  void _onProfileRevision() {
+    if (mounted) _fillFromPrefs();
+  }
+
+  Future<void> getUser() async {
+    final hasSession = await SessionService.hasSession();
     if (!mounted) return;
 
-    if (hasSession) {
-      setState(() {
-        isLoggedIn = true;
-        name = prefs.getString('name') ?? "Pendaki";
-        email = prefs.getString('email') ?? "pendaki@email.com";
-        fotoUrl = prefs.getString('foto');
-      });
-    } else {
+    if (!hasSession) {
       setState(() {
         isLoggedIn = false;
       });
+      return;
     }
+
+    setState(() {
+      isLoggedIn = true;
+    });
+    await _fillFromPrefs();
+
+    // Ambil data terbaru dari server (telepon, alamat, foto) lalu perbarui UI.
+    final synced = await ProfileService.syncFromServer();
+    if (synced && mounted) {
+      await _fillFromPrefs();
+    }
+  }
+
+  Future<void> _fillFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
+    setState(() {
+      name = prefs.getString('name') ?? "Pendaki";
+      email = prefs.getString('email') ?? "pendaki@email.com";
+      fotoUrl = prefs.getString('foto');
+    });
+  }
+
+  Future<void> _refresh() async {
+    await ProfileService.syncFromServer();
+    if (mounted) await _fillFromPrefs();
   }
 
   @override
@@ -64,93 +94,99 @@ class _ProfilePageState extends State<ProfilePage> {
     return Scaffold(
       backgroundColor: bg,
       body: SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(
-            AppSpacing.page,
-            12,
-            AppSpacing.page,
-            120,
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              _buildHeader(isDark),
-              const SizedBox(height: 20),
-              _buildProfileCard(isDark),
-              const SizedBox(height: 24),
-              _buildSectionTitle('Pengaturan Akun', isDark),
-              const SizedBox(height: 10),
-              _buildMenuGroup(isDark, [
-                _MenuItemData(
-                  title: 'Ubah Profil',
-                  icon: Icons.person_outline_rounded,
-                  onTap: () async {
-                    final bool? isUpdated = await Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const EditProfilePage(),
-                      ),
-                    );
-                    if (isUpdated == true) {
-                      getUser();
-                    }
-                  },
-                ),
-                _MenuItemData(
-                  title: 'Kata Sandi',
-                  icon: Icons.lock_outline_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const UbahKataSandiPage(),
-                      ),
-                    );
-                  },
-                ),
-              ]),
-              const SizedBox(height: 24),
-              _buildSectionTitle('Seputar Aplikasi', isDark),
-              const SizedBox(height: 10),
-              _buildMenuGroup(isDark, [
-                _MenuItemData(
-                  title: 'Tentang Aplikasi',
-                  icon: Icons.info_outline_rounded,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const TentangAplikasiPage(),
-                      ),
-                    );
-                  },
-                ),
-                _MenuItemData(
-                  title: 'Kebijakan Privasi',
-                  icon: Icons.privacy_tip_outlined,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(
-                        builder: (context) => const KebijakanPrivasiPage(),
-                      ),
-                    );
-                  },
-                ),
-                _MenuItemData(
-                  title: 'Tema',
-                  icon: Icons.palette_outlined,
-                  onTap: () {
-                    Navigator.push(
-                      context,
-                      MaterialPageRoute(builder: (context) => const TemaPage()),
-                    );
-                  },
-                ),
-              ]),
-              const SizedBox(height: 24),
-              _buildLogoutButton(isDark),
-            ],
+        child: RefreshIndicator(
+          onRefresh: _refresh,
+          child: SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(
+              AppSpacing.page,
+              12,
+              AppSpacing.page,
+              120,
+            ),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _buildHeader(isDark),
+                const SizedBox(height: 20),
+                _buildProfileCard(isDark),
+                const SizedBox(height: 24),
+                _buildSectionTitle('Pengaturan Akun', isDark),
+                const SizedBox(height: 10),
+                _buildMenuGroup(isDark, [
+                  _MenuItemData(
+                    title: 'Ubah Profil',
+                    icon: Icons.person_outline_rounded,
+                    onTap: () async {
+                      final bool? isUpdated = await Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const EditProfilePage(),
+                        ),
+                      );
+                      if (isUpdated == true) {
+                        getUser();
+                      }
+                    },
+                  ),
+                  _MenuItemData(
+                    title: 'Kata Sandi',
+                    icon: Icons.lock_outline_rounded,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const UbahKataSandiPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                _buildSectionTitle('Seputar Aplikasi', isDark),
+                const SizedBox(height: 10),
+                _buildMenuGroup(isDark, [
+                  _MenuItemData(
+                    title: 'Tentang Aplikasi',
+                    icon: Icons.info_outline_rounded,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const TentangAplikasiPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  _MenuItemData(
+                    title: 'Kebijakan Privasi',
+                    icon: Icons.privacy_tip_outlined,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const KebijakanPrivasiPage(),
+                        ),
+                      );
+                    },
+                  ),
+                  _MenuItemData(
+                    title: 'Tema',
+                    icon: Icons.palette_outlined,
+                    onTap: () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (context) => const TemaPage(),
+                        ),
+                      );
+                    },
+                  ),
+                ]),
+                const SizedBox(height: 24),
+                _buildLogoutButton(isDark),
+              ],
+            ),
           ),
         ),
       ),
@@ -238,7 +274,10 @@ class _ProfilePageState extends State<ProfilePage> {
             padding: const EdgeInsets.all(3),
             decoration: BoxDecoration(
               shape: BoxShape.circle,
-              border: Border.all(color: primary.withValues(alpha: 0.2), width: 2),
+              border: Border.all(
+                color: primary.withValues(alpha: 0.2),
+                width: 2,
+              ),
             ),
             child: CircleAvatar(
               radius: 32,

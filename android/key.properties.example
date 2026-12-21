@@ -1,0 +1,11 @@
+# Salin file ini menjadi android/key.properties lalu isi dengan data keystore
+# release Anda. File key.properties TIDAK boleh di-commit (sudah di .gitignore).
+#
+# storeFile adalah path keystore relatif terhadap folder android/app.
+# Contoh membuat keystore:
+#   keytool -genkey -v -keystore android/app/release-keystore.jks \
+#     -keyalg RSA -keysize 2048 -validity 10000 -alias summitgo
+storePassword=isi_password_keystore
+keyPassword=isi_password_key
+keyAlias=summitgo
+storeFile=release-keystore.jks

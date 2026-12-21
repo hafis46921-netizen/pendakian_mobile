@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:io';
 
@@ -5,13 +6,16 @@ import 'package:flutter/cupertino.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../../api_config.dart';
 import '../../services/api_client.dart';
+import '../../services/profile_service.dart';
 import '../../theme/app_theme.dart';
 import '../../utils/app_log.dart';
+import '../../utils/image_helper.dart';
 import '../../widgets/app_snackbar.dart';
 import '../../widgets/custom_button.dart';
 import '../../widgets/custom_textfield.dart';
@@ -36,6 +40,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
   String? _currentFotoUrl;
   bool _isLoading = false;
   bool _isDataChanged = false;
+  bool _userTouched = false;
 
   @override
   void initState() {
@@ -44,10 +49,20 @@ class _EditProfilePageState extends State<EditProfilePage> {
   }
 
   Future<void> _loadUserData() async {
-    SharedPreferences prefs = await SharedPreferences.getInstance();
+    await _fillFromPrefs();
+    // Cache lokal bisa belum berisi telepon/foto (mis. baru login ulang),
+    // jadi sinkronkan dulu dari server sebelum user mengisi form.
+    final synced = await ProfileService.syncFromServer();
+    if (synced && !_userTouched && mounted) {
+      await _fillFromPrefs();
+    }
+  }
+
+  Future<void> _fillFromPrefs() async {
+    final prefs = await SharedPreferences.getInstance();
+    if (!mounted) return;
     setState(() {
       _nameController.text = prefs.getString('name') ?? '';
-
       _emailController.text = prefs.getString('email') ?? '';
       _phoneController.text = prefs.getString('no_hp') ?? '';
       _addressController.text = prefs.getString('alamat') ?? '';
@@ -55,14 +70,23 @@ class _EditProfilePageState extends State<EditProfilePage> {
     });
   }
 
+  void _markChanged(String _) {
+    _userTouched = true;
+    _isDataChanged = true;
+  }
+
   Future<void> _pickImage() async {
     final picker = ImagePicker();
+    // Backend menolak foto > 2 MB atau dimensi > 2000 px, jadi perkecil
+    // di sisi aplikasi sebelum dikirim.
     final pickedFile = await picker.pickImage(
       source: ImageSource.gallery,
-      imageQuality: 70,
+      maxWidth: 1600,
+      maxHeight: 1600,
+      imageQuality: 80,
     );
 
-    if (pickedFile != null) {
+    if (pickedFile != null && mounted) {
       setState(() {
         _imageFile = File(pickedFile.path);
         _isDataChanged = true;
@@ -70,60 +94,133 @@ class _EditProfilePageState extends State<EditProfilePage> {
     }
   }
 
+  void _clearPickedImage() {
+    setState(() {
+      _imageFile = null;
+      _isDataChanged = true;
+    });
+  }
+
+  MediaType? _mediaTypeOf(String path) {
+    final ext = path.split('.').last.toLowerCase();
+    const subtypes = {
+      'jpg': 'jpeg',
+      'jpeg': 'jpeg',
+      'png': 'png',
+      'webp': 'webp',
+    };
+    final subtype = subtypes[ext];
+    return subtype == null ? null : MediaType('image', subtype);
+  }
+
+  Map<String, dynamic> _decodeBody(String body) {
+    if (body.trim().isEmpty) return {};
+    try {
+      final decoded = json.decode(body);
+      return decoded is Map<String, dynamic> ? decoded : {};
+    } catch (_) {
+      return {};
+    }
+  }
+
+  String _errorMessage(int statusCode, Map<String, dynamic> data) {
+    if (statusCode == 429) {
+      return 'Terlalu banyak percobaan. Tunggu beberapa menit lalu coba lagi.';
+    }
+    if (statusCode == 413) {
+      return 'Foto terlalu besar. Pilih foto lain yang lebih kecil.';
+    }
+
+    final errors = data['errors'];
+    if (errors is Map && errors.isNotEmpty) {
+      final first = errors.values.first;
+      if (first is List && first.isNotEmpty) return first.first.toString();
+      if (first != null) return first.toString();
+    }
+
+    return data['message']?.toString() ??
+        'Gagal memperbarui profil. Silakan coba lagi.';
+  }
+
   Future<void> _saveProfile() async {
     if (!_formKey.currentState!.validate()) return;
 
     setState(() => _isLoading = true);
 
-    try {
-      SharedPreferences prefs = await SharedPreferences.getInstance();
+    final name = _nameController.text.trim();
+    final email = _emailController.text.trim();
+    final phone = _phoneController.text.trim();
+    final alamat = _addressController.text.trim();
 
-      var request = http.MultipartRequest(
+    try {
+      final request = http.MultipartRequest(
         'POST',
         Uri.parse('${ApiConfig.baseUrl}/user/profile'),
       );
 
+      // Laravel method spoofing: POST multipart + _method=PUT.
       request.fields['_method'] = 'PUT';
-
-      request.fields['name'] = _nameController.text;
-
-      request.fields['email'] = _emailController.text;
-      request.fields['phone'] = _phoneController.text;
-      request.fields['alamat'] = _addressController.text;
+      request.fields['name'] = name;
+      request.fields['email'] = email;
+      request.fields['phone'] = phone;
+      request.fields['alamat'] = alamat;
 
       if (_imageFile != null) {
         request.files.add(
-          await http.MultipartFile.fromPath('foto', _imageFile!.path),
+          await http.MultipartFile.fromPath(
+            'foto',
+            _imageFile!.path,
+            contentType: _mediaTypeOf(_imageFile!.path),
+          ),
         );
       }
 
-      var response = await ApiClient.sendMultipart(request);
+      final response = await ApiClient.sendMultipart(
+        request,
+        timeout: const Duration(seconds: 60),
+      );
+      final data = _decodeBody(response.body);
 
-      if (response.statusCode == 200) {
-        var responseData = json.decode(response.body);
-
-        await prefs.setString('name', _nameController.text);
-        await prefs.setString('email', _emailController.text);
-        await prefs.setString('no_hp', _phoneController.text);
-        await prefs.setString('alamat', _addressController.text);
-
-        if (responseData['user'] != null &&
-            responseData['user']['foto'] != null) {
-          await prefs.setString('foto', responseData['user']['foto']);
-        }
+      if (response.statusCode == 200 || response.statusCode == 201) {
+        final serverUser = data['user'] ?? data['data'];
+        await ProfileService.saveUser(
+          serverUser is Map ? serverUser : const {},
+          fallback: {
+            'name': name,
+            'email': email,
+            'phone': phone,
+            'alamat': alamat,
+          },
+          notify: true,
+        );
 
         if (!mounted) return;
-        AppSnackbar.info(context, 'Profil berhasil diperbarui!');
-
-        _isDataChanged = true;
+        AppSnackbar.info(
+          context,
+          data['message']?.toString() ?? 'Profil berhasil diperbarui!',
+        );
         Navigator.pop(context, true);
-      } else {
-        AppLog.w('Gagal memperbarui profil (${response.statusCode})');
-
-        throw Exception('Gagal memperbarui profil di server');
+        return;
       }
+
+      AppLog.w(
+        'Gagal memperbarui profil (${response.statusCode}): ${response.body}',
+      );
+      if (!mounted) return;
+      AppSnackbar.error(context, _errorMessage(response.statusCode, data));
+    } on TimeoutException {
+      if (!mounted) return;
+      AppSnackbar.error(
+        context,
+        'Waktu unggah habis. Periksa koneksi lalu coba lagi.',
+      );
     } catch (e) {
-      AppSnackbar.error(context, 'Terjadi kesalahan: $e');
+      AppLog.e('Update profil gagal', e);
+      if (!mounted) return;
+      AppSnackbar.error(
+        context,
+        'Tidak dapat memperbarui profil. Periksa koneksi lalu coba lagi.',
+      );
     } finally {
       if (mounted) {
         setState(() => _isLoading = false);
@@ -170,7 +267,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
               color: textPrimary,
               size: 20,
             ),
-            onPressed: () => Navigator.pop(context, true),
+            onPressed: () => Navigator.pop(context, _isDataChanged),
           ),
         ),
         body: _isLoading
@@ -208,9 +305,15 @@ class _EditProfilePageState extends State<EditProfilePage> {
                                           ? FileImage(_imageFile!)
                                           : (_currentFotoUrl != null &&
                                                 _currentFotoUrl!.isNotEmpty)
-                                          ? NetworkImage(
-                                              "${ApiConfig.baseUrl.replaceAll('/api', '')}/storage/$_currentFotoUrl",
+                                          ? resolveImageProvider(
+                                              _currentFotoUrl,
                                             )
+                                          : null,
+                                      onBackgroundImageError:
+                                          _imageFile == null &&
+                                              _currentFotoUrl != null &&
+                                              _currentFotoUrl!.isNotEmpty
+                                          ? (_, __) {}
                                           : null,
                                       child:
                                           (_imageFile == null &&
@@ -249,9 +352,19 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               ),
                             ),
                             const SizedBox(height: 10),
-                            TextButton(
-                              onPressed: _pickImage,
-                              child: const Text('Ubah foto'),
+                            Row(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                TextButton(
+                                  onPressed: _pickImage,
+                                  child: const Text('Ubah foto'),
+                                ),
+                                if (_imageFile != null)
+                                  TextButton(
+                                    onPressed: _clearPickedImage,
+                                    child: const Text('Batalkan foto'),
+                                  ),
+                              ],
                             ),
                           ],
                         ),
@@ -271,7 +384,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               label: 'Nama',
                               hint: 'Masukkan nama lengkap',
                               prefixIcon: Icons.person_outline_rounded,
-                              onChanged: (_) => _isDataChanged = true,
+                              onChanged: _markChanged,
                               validator: (v) => v == null || v.isEmpty
                                   ? 'Nama tidak boleh kosong'
                                   : null,
@@ -283,7 +396,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               hint: 'alamat@email.com',
                               prefixIcon: Icons.mail_outline_rounded,
                               keyboardType: TextInputType.emailAddress,
-                              onChanged: (_) => _isDataChanged = true,
+                              onChanged: _markChanged,
                               validator: (v) => v == null || v.isEmpty
                                   ? 'Email tidak boleh kosong'
                                   : null,
@@ -295,7 +408,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                               hint: '08xxxxxxxxxx',
                               prefixIcon: Icons.phone_outlined,
                               keyboardType: TextInputType.phone,
-                              onChanged: (_) => _isDataChanged = true,
+                              onChanged: _markChanged,
                               inputFormatters: [
                                 FilteringTextInputFormatter.digitsOnly,
                                 LengthLimitingTextInputFormatter(13),
@@ -326,7 +439,7 @@ class _EditProfilePageState extends State<EditProfilePage> {
                           hint: 'Tulis alamat lengkap rumah Anda',
                           prefixIcon: Icons.location_on_outlined,
                           maxLines: 3,
-                          onChanged: (_) => _isDataChanged = true,
+                          onChanged: _markChanged,
                           validator: (v) => v == null || v.isEmpty
                               ? 'Alamat tidak boleh kosong'
                               : null,
